@@ -1,0 +1,455 @@
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  Edit3,
+  ChevronDown,
+  LogOut,
+  // Farmer-friendly nav icons:
+  LayoutDashboard,   // Home → dashboard grid
+  Weight,            // Pick → weighing scale / tulai
+  HandCoins,         // Pay → hand with coins (payment)
+  HardHat,           // People → worker/labourer with hard hat
+  BookOpen,          // Reports → open ledger/book (hishob)
+} from "lucide-react";
+import { api } from "./api";
+import { LANGUAGES, translations, formatINR } from "./i18n";
+import CottonLogo from "./components/CottonLogo";
+import LanguageSelectScreen from "./components/LanguageSelectScreen";
+import AuthScreen from "./components/AuthScreen";
+import OnboardingWizard from "./components/OnboardingWizard";
+import SelectModal from "./components/SelectModal";
+import ConfirmModal from "./components/ConfirmModal";
+import DashboardPage from "./pages/DashboardPage";
+import PickPage from "./pages/PickPage";
+import PayPage from "./pages/PayPage";
+import PeoplePage from "./pages/PeoplePage";
+import ReportsPage from "./pages/ReportsPage";
+
+function getLocalToday() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+// ── App-level flow states ────────────────────────────────────────────────────
+// "lang_select"  → user has never chosen a language
+// "auth"         → language chosen, not logged in
+// "onboarding"   → just registered (new farmer), needs farm + labourer setup
+// "app"          → fully set up, main app
+// ─────────────────────────────────────────────────────────────────────────────
+
+export default function App() {
+  const [lang, setLang] = useState(() => {
+    if (!localStorage.getItem("cottonhishob_lang_chosen")) return null;
+    return localStorage.getItem("cottonhishob_lang") || null;
+  });
+  const [farmer, setFarmer] = useState(() => {
+    const saved = localStorage.getItem("cottonhishob_farmer");
+    if (saved) { try { return JSON.parse(saved); } catch (_) {} }
+    return null;
+  });
+  const [onboarded, setOnboarded] = useState(
+    () => !!localStorage.getItem("cottonhishob_onboarded")
+  );
+
+  const [page, setPage] = useState("home");
+  const [today] = useState(getLocalToday);
+
+  const [dashboard, setDashboard] = useState(null);
+  const [ratePerKg, setRatePerKg] = useState(10);
+  const [labourers, setLabourers] = useState([]);
+  const [fields, setFields] = useState([]);
+  const [entries, setEntries] = useState([]);
+  const [payments, setPayments] = useState([]);
+
+  const [rateModalOpen, setRateModalOpen] = useState(false);
+  const [rateInput, setRateInput] = useState("10");
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+  const t = translations[lang || "en"] || translations.en;
+
+  const showToast = useCallback((message, isError = false) => {
+    setToast({ message, isError });
+    setTimeout(() => setToast(null), 2800);
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    if (!farmer) return;
+    try {
+      const [dash, labs, flds, ents, pays] = await Promise.all([
+        api.getDashboard(today),
+        api.getLabourers(),
+        api.getFields(),
+        api.getEntries({ limit: 80 }),
+        api.getPayments({ limit: 80 }),
+      ]);
+      setDashboard(dash);
+      setRatePerKg(dash.rate_per_kg);
+      setRateInput(String(dash.rate_per_kg));
+      setLabourers(labs);
+      setFields(flds);
+      setEntries(ents);
+      setPayments(pays);
+    } catch (err) {
+      showToast(err.message || t.errorGeneric, true);
+    }
+  }, [today, farmer, showToast, t.errorGeneric]);
+
+  useEffect(() => {
+    if (farmer && onboarded) refreshAll();
+  }, [farmer, onboarded, refreshAll]);
+
+  // ── Handlers ───────────────────────────────────────────────────────────────
+
+  function handleLanguageSelect(code) {
+    setLang(code);
+    localStorage.setItem("cottonhishob_lang", code);
+    localStorage.setItem("cottonhishob_lang_chosen", "1");
+  }
+
+  function handleLanguageChange(nextLang) {
+    setLang(nextLang);
+    localStorage.setItem("cottonhishob_lang", nextLang);
+    localStorage.setItem("cottonhishob_lang_chosen", "1");
+  }
+
+  function handleAuthSuccess(authenticatedFarmer, isNewRegistration) {
+    localStorage.setItem("cottonhishob_farmer", JSON.stringify(authenticatedFarmer));
+    localStorage.setItem("cottonhishob_farmer_id", String(authenticatedFarmer.id));
+    setFarmer(authenticatedFarmer);
+    if (isNewRegistration) {
+      // New farmer → onboarding wizard
+      setOnboarded(false);
+    } else {
+      // Returning farmer → go straight to app
+      setOnboarded(true);
+      localStorage.setItem("cottonhishob_onboarded", "1");
+    }
+    showToast(`🌿 ${authenticatedFarmer.name || t.appName || "KrushiHishob"} ✓`);
+  }
+
+  function handleOnboardingComplete() {
+    localStorage.setItem("cottonhishob_onboarded", "1");
+    setOnboarded(true);
+    refreshAll();
+    showToast(t.goToDashboard || "Opening your ledger! 🎉");
+  }
+
+  function handleLogoutConfirm() {
+    setLogoutModalOpen(false);
+    localStorage.removeItem("cottonhishob_farmer");
+    localStorage.removeItem("cottonhishob_farmer_id");
+    localStorage.removeItem("cottonhishob_onboarded");
+    setFarmer(null);
+    setOnboarded(false);
+    setDashboard(null);
+    setLabourers([]);
+    setFields([]);
+    setEntries([]);
+    setPayments([]);
+    setPage("home");
+  }
+
+  async function handleRateSave(e) {
+    e.preventDefault();
+    const val = parseFloat(rateInput);
+    if (Number.isNaN(val) || val < 0) return;
+    try {
+      const res = await api.updateRate(val);
+      setRatePerKg(res.rate_per_kg);
+      setRateModalOpen(false);
+      showToast(t.saveRate + " ✓");
+      await refreshAll();
+    } catch (err) {
+      showToast(err.message || t.errorGeneric, true);
+    }
+  }
+
+  // ── Flow routing ───────────────────────────────────────────────────────────
+
+  // 1. No language selected yet
+  if (!lang) {
+    return <LanguageSelectScreen onSelect={handleLanguageSelect} />;
+  }
+
+  // 2. Not authenticated
+  if (!farmer) {
+    return (
+      <AuthScreen
+        t={t}
+        lang={lang}
+        onLanguageChange={handleLanguageChange}
+        onAuthSuccess={handleAuthSuccess}
+      />
+    );
+  }
+
+  // 3. New farmer: onboarding wizard
+  if (!onboarded) {
+    return (
+      <>
+        {toast && (
+          <div className={`toast ${toast.isError ? "error" : ""}`}>{toast.message}</div>
+        )}
+        <OnboardingWizard
+          t={t}
+          farmer={farmer}
+          onComplete={handleOnboardingComplete}
+        />
+      </>
+    );
+  }
+
+  // ── 4. Main App ────────────────────────────────────────────────────────────
+
+  // Farmer-friendly nav items with intuitive icons
+  const navItems = [
+    {
+      id: "home",
+      label: t.navHome || "Home",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "pick",
+      label: t.navPick || "Weighing",
+      icon: Weight,
+    },
+    {
+      id: "pay",
+      label: t.navPay || "Payment",
+      icon: HandCoins,
+    },
+    {
+      id: "people",
+      label: t.navPeople || "Workers",
+      icon: HardHat,
+    },
+    {
+      id: "reports",
+      label: t.navReports || "Ledger",
+      icon: BookOpen,
+    },
+  ];
+
+  return (
+    <div className="app-shell">
+      <header className="top-header">
+        <div className="header-inner">
+          <div className="brand" onClick={() => setPage("home")} style={{ cursor: "pointer" }}>
+            <div className="brand-icon">
+              <CottonLogo size={30} />
+            </div>
+            <div className="brand-text">
+              <h1 className="brand-title">{t.appName || "KrushiHishob"}</h1>
+              <p className="brand-sub">
+                {farmer.phone ? `📱 ${farmer.phone}${farmer.name && farmer.name !== "Farmer" ? ` · ${farmer.name}` : ""}` : (t.tagline || "Cotton Ledger")}
+              </p>
+            </div>
+          </div>
+
+          <div className="header-controls">
+            {/* Rate Pill */}
+            <button
+              type="button"
+              className="rate-pill"
+              onClick={() => { setRateInput(String(ratePerKg)); setRateModalOpen(true); }}
+              title={t.editRate}
+            >
+              <span>{formatINR(ratePerKg)}{t.perKg}</span>
+              <Edit3 size={11} />
+            </button>
+
+            {/* Custom Language Selector Modal (replaces native browser dropdown) */}
+            <SelectModal
+              value={lang}
+              onChange={handleLanguageChange}
+              title={t.chooseLanguage || "Choose Language"}
+              options={LANGUAGES.map((l) => ({
+                value: l.code,
+                label: l.label,
+                badge: l.short,
+              }))}
+              renderTrigger={({ onOpen }) => (
+                <button
+                  type="button"
+                  className="lang-pill-btn"
+                  onClick={onOpen}
+                  aria-label="Language"
+                  title={t.chooseLanguage}
+                >
+                  <span className="lang-code-badge">
+                    {(LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0]).short}
+                  </span>
+                  <ChevronDown size={12} style={{ opacity: 0.85 }} />
+                </button>
+              )}
+            />
+
+            {/* Logout */}
+            <button
+              type="button"
+              className="logout-pill"
+              onClick={() => setLogoutModalOpen(true)}
+              title={t.logout}
+              aria-label={t.logout}
+            >
+              <LogOut size={14} />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Desktop Nav */}
+      <nav className="desktop-nav">
+        <div className="desktop-nav-inner">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`desktop-nav-btn ${page === item.id ? "active" : ""}`}
+                onClick={() => setPage(item.id)}
+              >
+                <Icon size={19} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {toast && (
+        <div className={`toast ${toast.isError ? "error" : ""}`}>{toast.message}</div>
+      )}
+
+      <main className="main-content">
+        {page === "home" && (
+          <DashboardPage
+            dashboard={dashboard}
+            t={t}
+            lang={lang}
+            onNavigate={setPage}
+          />
+        )}
+        {page === "pick" && (
+          <PickPage
+            today={today}
+            ratePerKg={ratePerKg}
+            labourers={labourers}
+            fields={fields}
+            entries={entries}
+            t={t}
+            lang={lang}
+            onSaved={refreshAll}
+            onNotify={showToast}
+            onNavigate={setPage}
+          />
+        )}
+        {page === "pay" && (
+          <PayPage
+            today={today}
+            labourers={labourers}
+            payments={payments}
+            t={t}
+            lang={lang}
+            onSaved={refreshAll}
+            onNotify={showToast}
+            onNavigate={setPage}
+          />
+        )}
+        {page === "people" && (
+          <PeoplePage
+            labourers={labourers}
+            fields={fields}
+            t={t}
+            lang={lang}
+            onSaved={refreshAll}
+            onNotify={showToast}
+          />
+        )}
+        {page === "reports" && (
+          <ReportsPage
+            today={today}
+            t={t}
+            lang={lang}
+            onNotify={showToast}
+          />
+        )}
+      </main>
+
+      {/* Mobile Bottom Nav */}
+      <nav className="bottom-nav">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = page === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`bottom-nav-btn ${isActive ? "active" : ""}`}
+              onClick={() => setPage(item.id)}
+            >
+              <div className="bottom-nav-icon-wrap">
+                <Icon size={21} strokeWidth={isActive ? 2.5 : 2} />
+              </div>
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Rate Edit Modal */}
+      {rateModalOpen && (
+        <div className="modal-backdrop" onClick={() => setRateModalOpen(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <h2 className="card-title" style={{ marginBottom: 6, fontSize: "1.25rem" }}>
+              {t.commonRate} ({t.ratePerKg})
+            </h2>
+            <p style={{ margin: "0 0 16px 0", fontSize: "0.88rem", color: "var(--text-muted)" }}>
+              {t.rateHint}
+            </p>
+            <form onSubmit={handleRateSave} className="form-grid">
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                inputMode="decimal"
+                className="input"
+                value={rateInput}
+                onChange={(e) => setRateInput(e.target.value)}
+                autoFocus
+                required
+              />
+              <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ flex: 1 }}
+                  onClick={() => setRateModalOpen(false)}
+                >
+                  {t.cancel}
+                </button>
+                <button type="submit" className="btn btn-primary" style={{ flex: 1 }}>
+                  {t.saveRate}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Logout Confirmation Modal (replaces native browser confirm) */}
+      <ConfirmModal
+        open={logoutModalOpen}
+        title={t.logoutTitle || "Logout?"}
+        message={t.logoutConfirmMsg}
+        confirmLabel={t.logoutConfirmBtn || t.logout || "Logout"}
+        cancelLabel={t.cancel || "Cancel"}
+        variant="danger"
+        onConfirm={handleLogoutConfirm}
+        onCancel={() => setLogoutModalOpen(false)}
+      />
+    </div>
+  );
+}

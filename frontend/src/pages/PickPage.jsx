@@ -1,0 +1,418 @@
+import React, { useState, useEffect, useMemo } from "react";
+import { Trash2, Check, Users, Scale, Calendar, MapPin, User, Sparkles, Search, X } from "lucide-react";
+import { api } from "../api";
+import { formatINR, formatKg } from "../i18n";
+import { localizeName } from "../transliterate";
+import SelectModal from "../components/SelectModal";
+
+export default function PickPage({
+  today,
+  ratePerKg,
+  labourers,
+  fields,
+  entries,
+  t,
+  lang,
+  onSaved,
+  onNotify,
+  onNavigate,
+}) {
+  const [mode, setMode] = useState("single"); // single | bulk
+  const [entryDate, setEntryDate] = useState(today);
+  const [fieldId, setFieldId] = useState("");
+  const [labourerId, setLabourerId] = useState("");
+  const [weightKg, setWeightKg] = useState("");
+  const [notes, setNotes] = useState("");
+  const [bulkWeights, setBulkWeights] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [bulkSearchQuery, setBulkSearchQuery] = useState("");
+
+  const filteredBulkLabourers = useMemo(() => {
+    if (!bulkSearchQuery.trim()) return labourers;
+    const q = bulkSearchQuery.toLowerCase().trim();
+    return labourers.filter(
+      (l) =>
+        (l.name && l.name.toLowerCase().includes(q)) ||
+        (l.phone && l.phone.includes(q))
+    );
+  }, [labourers, bulkSearchQuery]);
+
+  useEffect(() => {
+    if (!fieldId && fields.length > 0) setFieldId(String(fields[0].id));
+  }, [fields, fieldId]);
+
+  useEffect(() => {
+    if (!labourerId && labourers.length > 0) setLabourerId(String(labourers[0].id));
+  }, [labourers, labourerId]);
+
+  const parsedWeight = parseFloat(weightKg) || 0;
+  const calculated = Math.round(parsedWeight * ratePerKg * 100) / 100;
+
+  const bulkTotalKg = Object.values(bulkWeights).reduce(
+    (sum, v) => sum + (parseFloat(v) || 0),
+    0
+  );
+  const bulkTotalAmount = Math.round(bulkTotalKg * ratePerKg * 100) / 100;
+
+  async function handleSingleSubmit(e) {
+    e.preventDefault();
+    if (!labourerId || !fieldId || parsedWeight <= 0) return;
+    setSubmitting(true);
+    try {
+      await api.createEntry({
+        entry_date: entryDate,
+        labourer_id: Number(labourerId),
+        field_id: Number(fieldId),
+        weight_kg: parsedWeight,
+        rate_per_kg: ratePerKg,
+        notes,
+      });
+      setWeightKg("");
+      setNotes("");
+      onNotify(t.entrySaved);
+      await onSaved();
+    } catch (err) {
+      onNotify(err.message || t.errorGeneric, true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleBulkSubmit(e) {
+    e.preventDefault();
+    if (!fieldId) return;
+    const items = Object.entries(bulkWeights)
+      .map(([lid, w]) => ({ labourer_id: Number(lid), weight_kg: parseFloat(w) || 0 }))
+      .filter((item) => item.weight_kg > 0);
+    if (items.length === 0) return;
+
+    setSubmitting(true);
+    try {
+      await api.createBulkEntries({
+        entry_date: entryDate,
+        field_id: Number(fieldId),
+        rate_per_kg: ratePerKg,
+        items,
+      });
+      setBulkWeights({});
+      onNotify(t.entriesSaved);
+      await onSaved();
+    } catch (err) {
+      onNotify(err.message || t.errorGeneric, true);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm(t.deleteConfirm)) return;
+    try {
+      await api.deleteEntry(id);
+      await onSaved();
+    } catch (err) {
+      onNotify(err.message || t.errorGeneric, true);
+    }
+  }
+
+  if (labourers.length === 0 || fields.length === 0) {
+    return (
+      <div className="card">
+        <div className="empty-state">
+          <p>{t.addFirstSetup}</p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onNavigate("people")}
+          >
+            <Users size={20} />
+            <span>{t.goToPeople}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <h1 className="page-title">{t.dailyEntryTitle}</h1>
+      </div>
+
+      <div className="segmented">
+        <button
+          type="button"
+          className={`segmented-btn ${mode === "single" ? "active" : ""}`}
+          onClick={() => setMode("single")}
+        >
+          {t.quickSingle}
+        </button>
+        <button
+          type="button"
+          className={`segmented-btn ${mode === "bulk" ? "active" : ""}`}
+          onClick={() => setMode("bulk")}
+        >
+          {t.quickBulk}
+        </button>
+      </div>
+
+      {mode === "single" ? (
+        <form className="card form-grid" onSubmit={handleSingleSubmit}>
+          <div className="form-row-2">
+            <div className="field-group">
+              <label className="field-label">{t.date}</label>
+              <input
+                type="date"
+                className="input"
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">{t.field}</label>
+              <SelectModal
+                value={fieldId}
+                onChange={setFieldId}
+                title={t.selectField}
+                placeholder={t.selectField}
+                icon={MapPin}
+                options={fields.map((f) => ({
+                  value: f.id,
+                  label: localizeName(f.name, lang),
+                  sub: f.area_acres ? `${f.area_acres} ${t.acres}` : undefined,
+                }))}
+              />
+            </div>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.labourer}</label>
+            <SelectModal
+              value={labourerId}
+              onChange={setLabourerId}
+              title={t.selectLabourer}
+              placeholder={t.selectLabourer}
+              searchable={true}
+              searchPlaceholder={t.searchLabourers}
+              emptyText={t.noMatchingLabourers}
+              icon={User}
+              options={labourers.map((l) => ({
+                value: l.id,
+                label: localizeName(l.name, lang),
+                sub: l.phone ? `📱 ${l.phone}` : undefined,
+                searchText: `${l.name} ${l.phone || ""}`,
+              }))}
+            />
+          </div>
+
+          <div className="form-row-2">
+            <div className="field-group">
+              <label className="field-label">{t.weightKg}</label>
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                inputMode="decimal"
+                placeholder="0.0"
+                className="input"
+                style={{ fontSize: "1.2rem", fontWeight: 800 }}
+                value={weightKg}
+                onChange={(e) => setWeightKg(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">{t.ratePerKg}</label>
+              <input
+                type="text"
+                className="input"
+                value={`${formatINR(ratePerKg)}${t.perKg}`}
+                readOnly
+                style={{ background: "var(--surface-alt)", color: "var(--text-muted)", fontWeight: 700 }}
+              />
+            </div>
+          </div>
+
+          <div className="calc-banner">
+            <div>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{t.calculatedAmount}</div>
+              <div style={{ fontSize: "0.9rem", color: "var(--text)" }}>
+                {parsedWeight > 0 ? `${parsedWeight} kg × ${formatINR(ratePerKg)}` : `0 kg`}
+              </div>
+            </div>
+            <div className="calc-banner-value">{formatINR(calculated)}</div>
+          </div>
+
+          <div className="field-group">
+            <label className="field-label">{t.notesOptional}</label>
+            <input
+              type="text"
+              className="input"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="..."
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-full"
+            disabled={submitting || parsedWeight <= 0}
+          >
+            <Check size={22} />
+            <span>{t.saveEntry}</span>
+          </button>
+        </form>
+      ) : (
+        <form className="card form-grid" onSubmit={handleBulkSubmit}>
+          <div className="form-row-2">
+            <div className="field-group">
+              <label className="field-label">{t.date}</label>
+              <input
+                type="date"
+                className="input"
+                value={entryDate}
+                onChange={(e) => setEntryDate(e.target.value)}
+                required
+              />
+            </div>
+            <div className="field-group">
+              <label className="field-label">{t.field}</label>
+              <SelectModal
+                value={fieldId}
+                onChange={setFieldId}
+                title={t.selectField}
+                placeholder={t.selectField}
+                icon={MapPin}
+                options={fields.map((f) => ({
+                  value: f.id,
+                  label: localizeName(f.name, lang),
+                  sub: f.area_acres ? `${f.area_acres} ${t.acres}` : undefined,
+                }))}
+              />
+            </div>
+          </div>
+
+          <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "var(--text-muted)", padding: "2px 0" }}>
+            {t.bulkHint}
+          </div>
+
+          {labourers.length > 0 && (
+            <div className="search-bar-wrap">
+              <Search size={18} className="search-icon" />
+              <input
+                type="text"
+                className="search-input"
+                placeholder={t.searchLabourers}
+                value={bulkSearchQuery}
+                onChange={(e) => setBulkSearchQuery(e.target.value)}
+              />
+              {bulkSearchQuery && (
+                <button
+                  type="button"
+                  className="search-clear-btn"
+                  onClick={() => setBulkSearchQuery("")}
+                  aria-label="Clear search"
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+          )}
+
+          {filteredBulkLabourers.length === 0 ? (
+            <div className="empty-state">
+              <p>{t.noMatchingLabourers}</p>
+            </div>
+          ) : (
+            <div className="list">
+              {filteredBulkLabourers.map((l) => (
+                <div key={l.id} className="bulk-row">
+                  <div className="bulk-row-name">{localizeName(l.name, lang)}</div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      inputMode="decimal"
+                      placeholder="0"
+                      className="bulk-row-input"
+                      value={bulkWeights[l.id] || ""}
+                      onChange={(e) =>
+                        setBulkWeights((prev) => ({ ...prev, [l.id]: e.target.value }))
+                      }
+                    />
+                    <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text-muted)" }}>kg</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="calc-banner">
+            <div>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{t.calculatedAmount}</div>
+              <div style={{ fontSize: "0.9rem", color: "var(--text)" }}>
+                {formatKg(bulkTotalKg)} × {formatINR(ratePerKg)}
+              </div>
+            </div>
+            <div className="calc-banner-value">{formatINR(bulkTotalAmount)}</div>
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-full"
+            disabled={submitting || bulkTotalKg <= 0}
+          >
+            <Check size={22} />
+            <span>{t.saveAllEntries}</span>
+          </button>
+        </form>
+      )}
+
+      <div className="card">
+        <div className="card-header">
+          <h2 className="card-title">
+            <Scale size={19} color="#196338" />
+            <span>{t.allEntriesHistory}</span>
+          </h2>
+          {entries.length > 0 && (
+            <span className="card-badge-count">{entries.length}</span>
+          )}
+        </div>
+        {entries.length === 0 ? (
+          <div className="empty-state">
+            <p>{t.noEntriesYet}</p>
+          </div>
+        ) : (
+          <div className="list">
+            {entries.map((entry) => (
+              <div key={entry.id} className="list-item">
+                <div className="list-item-main">
+                  <div className="list-item-title">{localizeName(entry.labourer_name, lang)}</div>
+                  <div className="list-item-sub">
+                    {localizeName(entry.field_name, lang)} · {entry.entry_date} · {formatINR(entry.rate_per_kg)}
+                    {t.perKg}
+                    {entry.notes ? ` · "${entry.notes}"` : ""}
+                  </div>
+                </div>
+                <div className="list-item-right">
+                  <span className="amount-bold">{formatKg(entry.weight_kg)}</span>
+                  <span className="badge badge-green">{formatINR(entry.amount)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost touch-target"
+                  onClick={() => handleDelete(entry.id)}
+                  title={t.delete}
+                >
+                  <Trash2 size={18} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
