@@ -201,6 +201,9 @@ export default function AuthScreen({ t, lang, onLanguageChange, onAuthSuccess })
             </button>
           )}
         </div>
+        <div className="auth-privacy-link">
+          <a href="/privacy-policy">Privacy Policy</a>
+        </div>
       </div>
     </div>
   );

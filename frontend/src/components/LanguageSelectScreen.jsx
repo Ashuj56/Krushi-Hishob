@@ -73,6 +73,7 @@ export default function LanguageSelectScreen({ onSelect }) {
 
         <p className="lang-select-footer">
           Made with ❤️ for Indian Cotton Farmers
+          <span className="screen-privacy-link"><a href="/privacy-policy">Privacy Policy</a></span>
         </p>
       </div>
     </div>

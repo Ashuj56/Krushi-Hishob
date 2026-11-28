@@ -1432,6 +1432,232 @@ button, input, select, textarea {
   font-weight: 600;
 }
 
+.screen-privacy-link {
+  display: block;
+  margin-top: 8px;
+}
+
+.screen-privacy-link a,
+.auth-privacy-link a,
+.app-footer a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.auth-privacy-link {
+  margin-top: 16px;
+  color: var(--primary);
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.app-footer {
+  padding: 18px 16px calc(18px + var(--safe-bottom));
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.privacy-page {
+  min-height: 100vh;
+  background: var(--bg-gradient);
+  color: var(--text);
+}
+
+.privacy-header {
+  min-height: 68px;
+  padding: calc(10px + var(--safe-top)) max(20px, calc((100% - 920px) / 2));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 2px 12px rgba(12, 46, 26, 0.18);
+}
+
+.privacy-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.privacy-logo {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.privacy-back-link {
+  padding: 8px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: var(--radius-pill);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.privacy-back-link:hover,
+.privacy-back-link:focus-visible {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.privacy-main {
+  width: min(100% - 32px, 820px);
+  margin: 36px auto;
+}
+
+.privacy-card {
+  padding: clamp(22px, 5vw, 48px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.privacy-intro {
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.privacy-eyebrow {
+  color: var(--primary);
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.privacy-intro h1 {
+  margin: 8px 0 4px;
+  font-size: clamp(1.8rem, 5vw, 2.45rem);
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.privacy-effective-date {
+  margin: 0 0 22px;
+  color: var(--text-light);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.privacy-application-name {
+  margin: -14px 0 18px;
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.privacy-intro p:not(.privacy-effective-date),
+.privacy-section p,
+.privacy-section li {
+  color: var(--text-muted);
+  font-size: 0.96rem;
+  line-height: 1.75;
+}
+
+.privacy-intro p:not(.privacy-effective-date) {
+  margin: 12px 0 0;
+}
+
+.privacy-section {
+  padding: 24px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.privacy-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.privacy-section h2 {
+  margin: 0 0 10px;
+  color: var(--primary-hover);
+  font-size: 1.13rem;
+  line-height: 1.4;
+}
+
+.privacy-section p {
+  margin: 8px 0;
+}
+
+.privacy-section ul {
+  margin: 8px 0 12px;
+  padding-left: 1.35rem;
+}
+
+.privacy-section li {
+  padding-left: 3px;
+  margin: 3px 0;
+}
+
+.privacy-contact-list strong {
+  color: var(--text);
+}
+
+.privacy-contact-list a {
+  overflow-wrap: anywhere;
+  color: var(--primary);
+}
+
+.privacy-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 20px;
+  flex-wrap: wrap;
+  padding: 0 16px calc(24px + var(--safe-bottom));
+  color: var(--text-light);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.privacy-footer a {
+  color: var(--primary);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+@media (max-width: 520px) {
+  .privacy-header {
+    min-height: 60px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .privacy-brand {
+    gap: 8px;
+    font-size: 0.98rem;
+  }
+
+  .privacy-logo {
+    width: 36px;
+    height: 36px;
+  }
+
+  .privacy-main {
+    width: calc(100% - 20px);
+    margin: 16px auto;
+  }
+
+  .privacy-card {
+    padding: 22px 18px;
+    border-radius: var(--radius-md);
+  }
+}
+
 /* ═══════════════════════════════════════════════════════════════
    Onboarding Wizard
    ═══════════════════════════════════════════════════════════════ */

@@ -23,6 +23,7 @@ import PickPage from "./pages/PickPage";
 import PayPage from "./pages/PayPage";
 import PeoplePage from "./pages/PeoplePage";
 import ReportsPage from "./pages/ReportsPage";
+import PrivacyPolicyPage from "./pages/PrivacyPolicyPage";
 
 function getLocalToday() {
   const now = new Date();
@@ -40,6 +41,13 @@ function getLocalToday() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function App() {
+  if (window.location.pathname.replace(/\/+$/, "") === "/privacy-policy") {
+    return <PrivacyPolicyPage />;
+  }
+  return <AppFlow />;
+}
+
+function AppFlow() {
   const [lang, setLang] = useState(() => {
     if (!localStorage.getItem("cottonhishob_lang_chosen")) return null;
     return localStorage.getItem("cottonhishob_lang") || null;
@@ -378,6 +386,10 @@ export default function App() {
           />
         )}
       </main>
+
+      <footer className="app-footer">
+        <a href="/privacy-policy">Privacy Policy</a>
+      </footer>
 
       {/* Mobile Bottom Nav */}
       <nav className="bottom-nav">
