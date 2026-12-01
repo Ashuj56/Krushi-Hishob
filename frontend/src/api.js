@@ -5,12 +5,19 @@ function getActiveFarmerId() {
   return localStorage.getItem("cottonhishob_farmer_id") || "1";
 }
 
+function getAuthToken() {
+  return localStorage.getItem("cottonhishob_token") || "";
+}
+
 async function request(path, options = {}) {
   const farmerId = getActiveFarmerId();
+  const token = getAuthToken();
   const res = await fetch(`${BASE}${path}`, {
+    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       "X-Farmer-Id": farmerId,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
     ...options,
@@ -30,17 +37,23 @@ async function request(path, options = {}) {
 
 export const api = {
   // Mobile + 4-digit PIN Registration & Login
-  register: (phone, pin, name) =>
-    request("/settings/register", {
+  register: async (phone, pin, name) => {
+    const res = await request("/settings/register", {
       method: "POST",
       body: JSON.stringify({ phone, pin, name }),
-    }),
+    });
+    if (res?.token) localStorage.setItem("cottonhishob_token", res.token);
+    return res;
+  },
 
-  login: (phone, pin) =>
-    request("/settings/login", {
+  login: async (phone, pin) => {
+    const res = await request("/settings/login", {
       method: "POST",
       body: JSON.stringify({ phone, pin }),
-    }),
+    });
+    if (res?.token) localStorage.setItem("cottonhishob_token", res.token);
+    return res;
+  },
 
   getDashboard: (today) => request(`/dashboard?today=${encodeURIComponent(today)}`),
   getSettings: () => request("/settings"),

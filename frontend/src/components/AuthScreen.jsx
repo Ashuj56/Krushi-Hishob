@@ -18,6 +18,10 @@ export default function AuthScreen({ t, lang, onLanguageChange, onAuthSuccess })
     const cleanPhone = phone.trim().replace(/\D/g, "");
     const cleanPin = pin.trim();
 
+    if (mode === "register" && !name.trim()) {
+      setError(t.nameError || "Please enter farmer name");
+      return;
+    }
     if (cleanPhone.length < 10) {
       setError(t.phoneError);
       return;
@@ -146,7 +150,7 @@ export default function AuthScreen({ t, lang, onLanguageChange, onAuthSuccess })
             </div>
           </div>
 
-          {/* Farmer Name (Optional in Registration) */}
+          {/* Farmer Name (Compulsory in Registration) */}
           {mode === "register" && (
             <div className="field-group">
               <label className="field-label">{t.farmerNameOptional}</label>
@@ -158,6 +162,7 @@ export default function AuthScreen({ t, lang, onLanguageChange, onAuthSuccess })
                   className="input input-with-icon"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  required
                 />
               </div>
             </div>
@@ -169,7 +174,7 @@ export default function AuthScreen({ t, lang, onLanguageChange, onAuthSuccess })
             type="submit"
             className="btn btn-primary btn-full"
             style={{ marginTop: 8 }}
-            disabled={submitting || phone.length < 10 || pin.length !== 4}
+            disabled={submitting || phone.length < 10 || pin.length !== 4 || (mode === "register" && !name.trim())}
           >
             <span>{mode === "register" ? t.registerBtn : t.loginBtn}</span>
             <ArrowRight size={20} />

@@ -148,6 +148,7 @@ function AppFlow() {
     setLogoutModalOpen(false);
     localStorage.removeItem("cottonhishob_farmer");
     localStorage.removeItem("cottonhishob_farmer_id");
+    localStorage.removeItem("cottonhishob_token");
     localStorage.removeItem("cottonhishob_onboarded");
     setFarmer(null);
     setOnboarded(false);

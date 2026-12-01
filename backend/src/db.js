@@ -1,84 +1,80 @@
 /**
- * db.js — SQLite via sql.js (pure WASM, no C++ build needed).
- * Enhanced with Farmer Mobile Number + 4-digit PIN Authentication.
+ * db.js — Supabase PostgreSQL via `pg` Pool.
+ * Uses DATABASE_URL (or SUPABASE_DB_URL) from environment / .env.
  */
 const path = require("path");
-const fs   = require("fs");
+require("dotenv").config({ path: path.join(__dirname, "..", ".env") });
+const { Pool } = require("pg");
 
-const DB_PATH = path.join(__dirname, "..", "cottonhishob.db");
+let _pool = null;
+let _initPromise = null;
 
-let SQL  = null;   // sql.js module (loaded once)
-let _db  = null;   // the in-memory Database object
-
-/** Load sql.js WASM module (once). */
-async function initSql() {
-  if (SQL) return SQL;
-  const initSqlJs = require("sql.js");
-  SQL = await initSqlJs();
-  return SQL;
-}
-
-/** Persist current in-memory DB to disk. */
-function persist(db, dbPath = DB_PATH) {
-  const data = db.export();
-  fs.writeFileSync(dbPath, Buffer.from(data));
-}
-
-/** Check whether the existing DB on disk has the new schema (id column in farmers). */
-function isSchemaCompatible(dbPath) {
+function sanitizeDbUrl(rawUrl) {
+  let url = (rawUrl || "").trim().replace(/^["']|["']$/g, "");
   try {
-    const SqlJsSync = require("sql.js");
-    // We only need a quick synchronous peek — use execSync via Node child_process.
-    // Actually sql.js is always async init. Instead we just check column names after init.
-    return true; // deferred to openDb below
+    // Valid URL as-is
+    new URL(url);
+    return url;
   } catch (_) {
-    return false;
+    // Handle unescaped special characters in password (e.g. @, #, /, ?, :)
+    const protoIdx = url.indexOf("://");
+    const lastAtIdx = url.lastIndexOf("@");
+    if (protoIdx !== -1 && lastAtIdx > protoIdx) {
+      const proto = url.slice(0, protoIdx + 3);
+      const userInfo = url.slice(protoIdx + 3, lastAtIdx);
+      const hostPart = url.slice(lastAtIdx + 1);
+      const colonIdx = userInfo.indexOf(":");
+      if (colonIdx !== -1) {
+        const user = userInfo.slice(0, colonIdx);
+        const pass = userInfo.slice(colonIdx + 1);
+        const encoded = `${proto}${user}:${encodeURIComponent(pass)}@${hostPart}`;
+        new URL(encoded); // verify valid now
+        return encoded;
+      }
+    }
+    throw new Error(
+      "Invalid DATABASE_URL format. Make sure there are no spaces or brackets around the password, e.g. postgresql://postgres.ref:password@aws-0-region.pooler.supabase.com:6543/postgres"
+    );
   }
 }
 
-/** Open or create the DB, run schema, return db instance. */
-async function openDb(dbPath = DB_PATH) {
-  const SqlJs = await initSql();
-
-  let db;
-  if (fs.existsSync(dbPath)) {
-    const filebuf = fs.readFileSync(dbPath);
-    db = new SqlJs.Database(filebuf);
-
-    // ── Schema compatibility guard ──────────────────────────────────────────
-    // Check whether the farmers table has an `id` INTEGER PK column.
-    // If not (old schema used `pin` as PK), drop the file and start fresh.
-    db.pragma = (s) => db.run(`PRAGMA ${s}`);
-    let hasIdCol = false;
-    try {
-      const rows = db.exec("PRAGMA table_info(farmers)");
-      if (rows.length && rows[0].values) {
-        hasIdCol = rows[0].values.some(r => r[1] === "id");
-      }
-    } catch (_) {}
-
-    if (!hasIdCol) {
-      console.warn("[KrushiHishob] Old DB schema detected — resetting database for new auth system.");
-      db.close();
-      fs.renameSync(dbPath, dbPath + ".bak_" + Date.now());
-      db = new SqlJs.Database();
-    }
-  } else {
-    db = new SqlJs.Database();
+function getConnectionString() {
+  const url = process.env.DATABASE_URL || process.env.SUPABASE_DB_URL;
+  if (!url) {
+    throw new Error(
+      "Missing DATABASE_URL (or SUPABASE_DB_URL). Set your Supabase PostgreSQL connection string in backend/.env or your host environment variables."
+    );
   }
+  return sanitizeDbUrl(url);
+}
 
-  db.pragma = (s) => db.run(`PRAGMA ${s}`);
-  db.pragma("foreign_keys = ON");
-  db.pragma("journal_mode = MEMORY");
+/** Convert SQLite-style `?` placeholders to PostgreSQL `$1, $2, ...`. */
+function toPgParams(sql) {
+  let idx = 0;
+  return sql.replace(/\?/g, () => `$${++idx}`);
+}
 
-  db.exec(`
+async function initDb() {
+  const connectionString = getConnectionString();
+  const isLocal =
+    connectionString.includes("localhost") ||
+    connectionString.includes("127.0.0.1");
+
+  _pool = new Pool({
+    connectionString,
+    ssl: isLocal ? false : { rejectUnauthorized: false },
+    max: 10,
+  });
+
+  // Ensure schema exists in Supabase PostgreSQL
+  await _pool.query(`
     CREATE TABLE IF NOT EXISTS farmers (
-      id          INTEGER PRIMARY KEY AUTOINCREMENT,
-      phone       TEXT UNIQUE,
+      id          SERIAL PRIMARY KEY,
+      phone       TEXT UNIQUE NOT NULL,
       pin         TEXT NOT NULL DEFAULT '1234',
       name        TEXT NOT NULL DEFAULT 'Farmer',
-      rate_per_kg REAL NOT NULL DEFAULT 10,
-      created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+      rate_per_kg DOUBLE PRECISION NOT NULL DEFAULT 10,
+      created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS settings (
@@ -87,122 +83,125 @@ async function openDb(dbPath = DB_PATH) {
     );
 
     CREATE TABLE IF NOT EXISTS labourers (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      farmer_id  INTEGER NOT NULL DEFAULT 1,
+      id         SERIAL PRIMARY KEY,
+      farmer_id  INTEGER NOT NULL DEFAULT 1 REFERENCES farmers(id) ON DELETE CASCADE,
       name       TEXT NOT NULL,
       phone      TEXT NOT NULL DEFAULT '',
       notes      TEXT NOT NULL DEFAULT '',
       is_active  INTEGER NOT NULL DEFAULT 1,
-      created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS fields (
-      id         INTEGER PRIMARY KEY AUTOINCREMENT,
-      farmer_id  INTEGER NOT NULL DEFAULT 1,
+      id         SERIAL PRIMARY KEY,
+      farmer_id  INTEGER NOT NULL DEFAULT 1 REFERENCES farmers(id) ON DELETE CASCADE,
       name       TEXT NOT NULL,
-      area_acres REAL,
+      area_acres DOUBLE PRECISION,
       notes      TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS picking_entries (
-      id           INTEGER PRIMARY KEY AUTOINCREMENT,
-      farmer_id    INTEGER NOT NULL DEFAULT 1,
-      entry_date   TEXT    NOT NULL,
-      labourer_id  INTEGER NOT NULL,
-      field_id     INTEGER NOT NULL,
-      weight_kg    REAL    NOT NULL CHECK(weight_kg > 0),
-      rate_per_kg  REAL    NOT NULL CHECK(rate_per_kg >= 0),
-      amount       REAL    NOT NULL CHECK(amount >= 0),
-      notes        TEXT    NOT NULL DEFAULT '',
-      created_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-      FOREIGN KEY (labourer_id) REFERENCES labourers(id) ON DELETE CASCADE,
-      FOREIGN KEY (field_id)    REFERENCES fields(id)    ON DELETE CASCADE
+      id           SERIAL PRIMARY KEY,
+      farmer_id    INTEGER NOT NULL DEFAULT 1 REFERENCES farmers(id) ON DELETE CASCADE,
+      entry_date   TEXT NOT NULL,
+      labourer_id  INTEGER NOT NULL REFERENCES labourers(id) ON DELETE CASCADE,
+      field_id     INTEGER NOT NULL REFERENCES fields(id) ON DELETE CASCADE,
+      weight_kg    DOUBLE PRECISION NOT NULL CHECK(weight_kg > 0),
+      rate_per_kg  DOUBLE PRECISION NOT NULL CHECK(rate_per_kg >= 0),
+      amount       DOUBLE PRECISION NOT NULL CHECK(amount >= 0),
+      notes        TEXT NOT NULL DEFAULT '',
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
     CREATE TABLE IF NOT EXISTS payments (
-      id           INTEGER PRIMARY KEY AUTOINCREMENT,
-      farmer_id    INTEGER NOT NULL DEFAULT 1,
-      payment_date TEXT    NOT NULL,
-      labourer_id  INTEGER NOT NULL,
-      amount       REAL    NOT NULL CHECK(amount > 0),
-      method       TEXT    NOT NULL DEFAULT 'Cash',
-      notes        TEXT    NOT NULL DEFAULT '',
-      created_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-      FOREIGN KEY (labourer_id) REFERENCES labourers(id) ON DELETE CASCADE
+      id           SERIAL PRIMARY KEY,
+      farmer_id    INTEGER NOT NULL DEFAULT 1 REFERENCES farmers(id) ON DELETE CASCADE,
+      payment_date TEXT NOT NULL,
+      labourer_id  INTEGER NOT NULL REFERENCES labourers(id) ON DELETE CASCADE,
+      amount       DOUBLE PRECISION NOT NULL CHECK(amount > 0),
+      method       TEXT NOT NULL DEFAULT 'Cash',
+      notes        TEXT NOT NULL DEFAULT '',
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE INDEX IF NOT EXISTS idx_farmers_phone ON farmers(phone);
+    CREATE INDEX IF NOT EXISTS idx_pick_date     ON picking_entries(entry_date);
+    CREATE INDEX IF NOT EXISTS idx_pick_labourer ON picking_entries(labourer_id);
+    CREATE INDEX IF NOT EXISTS idx_pick_field    ON picking_entries(field_id);
+    CREATE INDEX IF NOT EXISTS idx_pick_fid      ON picking_entries(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_pay_date      ON payments(payment_date);
+    CREATE INDEX IF NOT EXISTS idx_pay_labourer  ON payments(labourer_id);
+    CREATE INDEX IF NOT EXISTS idx_pay_fid       ON payments(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_lab_fid       ON labourers(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_field_fid     ON fields(farmer_id);
   `);
 
-  // Auto-migration support if previous tables had older schema
-  try { db.exec("ALTER TABLE farmers ADD COLUMN phone TEXT"); } catch (_) {}
-  try { db.exec("ALTER TABLE labourers ADD COLUMN farmer_id INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
-  try { db.exec("ALTER TABLE fields ADD COLUMN farmer_id INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
-  try { db.exec("ALTER TABLE picking_entries ADD COLUMN farmer_id INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
-  try { db.exec("ALTER TABLE payments ADD COLUMN farmer_id INTEGER NOT NULL DEFAULT 1"); } catch (_) {}
-
-  // Safe index creation
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_farmers_phone ON farmers(phone)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pick_date     ON picking_entries(entry_date)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pick_labourer ON picking_entries(labourer_id)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pick_field    ON picking_entries(field_id)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pick_fid      ON picking_entries(farmer_id)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pay_date      ON payments(payment_date)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pay_labourer  ON payments(labourer_id)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_pay_fid       ON payments(farmer_id)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_lab_fid       ON labourers(farmer_id)"); } catch (_) {}
-  try { db.exec("CREATE INDEX IF NOT EXISTS idx_field_fid     ON fields(farmer_id)"); } catch (_) {}
-
-  persist(db, dbPath);
-  return db;
+  return _pool;
 }
 
-// ─── Query wrappers ──────────────────────────────────────────────────────────
-
-function all(db, sql, params = []) {
-  const stmt = db.prepare(sql);
-  stmt.bind(params);
-  const rows = [];
-  while (stmt.step()) {
-    rows.push(stmt.getAsObject());
+async function getDb() {
+  if (!_initPromise) {
+    _initPromise = initDb().catch((err) => {
+      _initPromise = null;
+      throw err;
+    });
   }
-  stmt.free();
-  return rows;
+  return _initPromise;
 }
 
-function get(db, sql, params = []) {
-  return all(db, sql, params)[0];
+// No-op kept for backwards compatibility; Postgres persists automatically.
+function persist() {}
+
+// ─── Async Query Wrappers ─────────────────────────────────────────────────────
+
+async function all(db, sql, params = []) {
+  const res = await db.query(toPgParams(sql), params);
+  return res.rows;
 }
 
-function run(db, sql, params = []) {
-  db.run(sql, params);
-  const idRow = get(db, "SELECT last_insert_rowid() AS id");
-  return { lastInsertRowid: idRow ? idRow.id : null };
+async function get(db, sql, params = []) {
+  const rows = await all(db, sql, params);
+  return rows[0];
 }
 
-// ─── Singleton ────────────────────────────────────────────────────────────────
-let _dbPromise = null;
-function getDb() {
-  if (!_dbPromise) _dbPromise = openDb();
-  return _dbPromise;
+async function run(db, sql, params = []) {
+  let pgSql = toPgParams(sql).trim();
+  const isInsert = /^\s*INSERT\s+/i.test(pgSql);
+  if (isInsert && !/\bRETURNING\b/i.test(pgSql)) {
+    pgSql += " RETURNING id";
+  }
+  const res = await db.query(pgSql, params);
+  const id = res.rows && res.rows[0] ? res.rows[0].id : null;
+  return { lastInsertRowid: id, rowCount: res.rowCount };
 }
 
-// ─── Domain helpers with Farmer ID Scoping ──────────────────────────────────
-function getRate(db, farmerId = 1) {
-  const row = get(db, "SELECT rate_per_kg FROM farmers WHERE id = ?", [farmerId]);
+// ─── Domain helpers with Farmer ID Scoping ────────────────────────────────────
+
+async function getRate(db, farmerId = 1) {
+  const row = await get(db, "SELECT rate_per_kg FROM farmers WHERE id = ?", [farmerId]);
   if (row) return parseFloat(row.rate_per_kg);
-  const fallback = get(db, "SELECT value FROM settings WHERE key = 'rate_per_kg'");
+  const fallback = await get(db, "SELECT value FROM settings WHERE key = 'rate_per_kg'");
   return fallback ? parseFloat(fallback.value) : 10;
 }
 
-function requireLabourer(db, id, farmerId = 1) {
-  const row = get(db, "SELECT id FROM labourers WHERE id = ? AND farmer_id = ?", [id, farmerId]);
-  if (!row) { const e = new Error("Labourer not found"); e.status = 404; throw e; }
+async function requireLabourer(db, id, farmerId = 1) {
+  const row = await get(db, "SELECT id FROM labourers WHERE id = ? AND farmer_id = ?", [id, farmerId]);
+  if (!row) {
+    const e = new Error("Labourer not found");
+    e.status = 404;
+    throw e;
+  }
   return row;
 }
 
-function requireField(db, id, farmerId = 1) {
-  const row = get(db, "SELECT id FROM fields WHERE id = ? AND farmer_id = ?", [id, farmerId]);
-  if (!row) { const e = new Error("Field not found"); e.status = 404; throw e; }
+async function requireField(db, id, farmerId = 1) {
+  const row = await get(db, "SELECT id FROM fields WHERE id = ? AND farmer_id = ?", [id, farmerId]);
+  if (!row) {
+    const e = new Error("Field not found");
+    e.status = 404;
+    throw e;
+  }
   return row;
 }
 
@@ -212,4 +211,14 @@ function getFarmerId(req) {
   return !isNaN(parsed) && parsed > 0 ? parsed : 1;
 }
 
-module.exports = { getDb, persist, DB_PATH, all, get, run, getRate, requireLabourer, requireField, getFarmerId };
+module.exports = {
+  getDb,
+  persist,
+  all,
+  get,
+  run,
+  getRate,
+  requireLabourer,
+  requireField,
+  getFarmerId,
+};

@@ -1,7 +1,7 @@
 {
-  "name": "cottonhishob-backend",
+  "name": "krushihishob-backend",
   "version": "1.0.0",
-  "description": "CottonHishob API — Node.js + Express + SQLite",
+  "description": "KrushiHishob API — Node.js + Express + Supabase PostgreSQL",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -9,7 +9,8 @@
   },
   "dependencies": {
     "cors": "^2.8.6",
+    "dotenv": "^16.4.7",
     "express": "^4.22.3",
-    "sql.js": "^1.17.0"
+    "pg": "^8.13.3"
   }
 }
