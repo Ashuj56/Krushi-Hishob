@@ -3,13 +3,12 @@ import {
   Edit3,
   ChevronDown,
   LogOut,
-  // Farmer-friendly nav icons:
-  LayoutDashboard,   // Home → dashboard grid
-  Weight,            // Pick → weighing scale / tulai
-  HandCoins,         // Pay → hand with coins (payment)
-  HardHat,           // People → worker/labourer with hard hat
-  BookOpen,          // Reports → open ledger/book (hishob)
+  // Farmer & local-farming nav icons:
+  Tractor,           // Home → farm tractor
+  HandCoins,         // Pay → hand giving wages
+  NotebookText,      // Reports → Khata / Bahi-Khata ledger
 } from "lucide-react";
+import { CottonCropIcon, FarmWorkersIcon } from "./components/FarmNavIcons";
 import { api } from "./api";
 import { LANGUAGES, translations, formatINR } from "./i18n";
 import CottonLogo from "./components/CottonLogo";
@@ -212,17 +211,17 @@ function AppFlow() {
 
   // ── 4. Main App ────────────────────────────────────────────────────────────
 
-  // Farmer-friendly nav items with intuitive icons
+  // Local-farming nav items with farmer-recognizable icons
   const navItems = [
     {
       id: "home",
       label: t.navHome || "Home",
-      icon: LayoutDashboard,
+      icon: Tractor,
     },
     {
       id: "pick",
       label: t.navPick || "Weighing",
-      icon: Weight,
+      icon: CottonCropIcon,
     },
     {
       id: "pay",
@@ -232,12 +231,12 @@ function AppFlow() {
     {
       id: "people",
       label: t.navPeople || "Workers",
-      icon: HardHat,
+      icon: FarmWorkersIcon,
     },
     {
       id: "reports",
       label: t.navReports || "Ledger",
-      icon: BookOpen,
+      icon: NotebookText,
     },
   ];
 
