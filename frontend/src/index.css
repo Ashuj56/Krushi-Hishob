@@ -59,7 +59,7 @@ html, body {
   min-height: 100%;
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
   position: relative;
   touch-action: pan-y;
 }
@@ -68,7 +68,7 @@ html, body {
   min-height: 100%;
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -91,27 +91,31 @@ button, input, select, textarea {
   min-height: 100vh;
   width: 100%;
   max-width: 100vw;
-  overflow-x: hidden;
+  overflow-x: clip;
   display: flex;
   flex-direction: column;
+  padding-top: calc(62px + var(--safe-top));
   padding-bottom: calc(88px + var(--safe-bottom));
   box-sizing: border-box;
 }
 
-/* Top Sticky Header */
+/* Top Fixed Glassmorphic Header */
 .top-header {
-  position: sticky;
+  position: fixed;
   top: 0;
-  z-index: 40;
-  background: rgba(25, 99, 56, 0.98);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: rgba(25, 99, 56, 0.78);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.22);
   color: #ffffff;
   padding-top: calc(8px + var(--safe-top));
   padding-bottom: 10px;
   padding-left: 10px;
   padding-right: 10px;
-  box-shadow: 0 2px 12px rgba(12, 46, 26, 0.22);
+  box-shadow: 0 4px 20px rgba(12, 46, 26, 0.16);
   transition: all 0.2s ease;
   width: 100%;
   max-width: 100vw;
@@ -916,21 +920,21 @@ button, input, select, textarea {
   }
 }
 
-/* Bottom Navigation Bar (Mobile-first ergonomics) */
+/* Bottom Fixed Glassmorphic Navigation Bar (Mobile-first ergonomics) */
 .bottom-nav {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
   z-index: 50;
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-top: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid rgba(25, 99, 56, 0.14);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   padding: 8px 6px calc(8px + var(--safe-bottom)) 6px;
-  box-shadow: var(--shadow-bottom-nav);
+  box-shadow: 0 -6px 24px rgba(16, 24, 18, 0.08);
 }
 
 .bottom-nav-btn {
