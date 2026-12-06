@@ -499,6 +499,7 @@ function AppFlow() {
           <PeoplePage
             labourers={labourers}
             fields={fields}
+            entries={entries}
             t={t}
             lang={lang}
             onSaved={refreshAll}

@@ -8,6 +8,11 @@ export default function DashboardPage({ dashboard, t, lang, onNavigate }) {
     return <div className="empty-state">{t.loading}</div>;
   }
 
+  const todayStr = dashboard.today_date || new Date().toISOString().slice(0, 10);
+  const todayEntries = (dashboard.recent_entries || []).filter(
+    (entry) => entry.entry_date === todayStr
+  );
+
   return (
     <div>
       <div className="stats-grid">
@@ -131,7 +136,7 @@ export default function DashboardPage({ dashboard, t, lang, onNavigate }) {
         <div className="card-header">
           <h2 className="card-title">
             <Scale size={19} color="#196338" />
-            <span>{t.recentEntries}</span>
+            <span>{t.todayPicked}</span>
           </h2>
           <button
             type="button"
@@ -142,13 +147,13 @@ export default function DashboardPage({ dashboard, t, lang, onNavigate }) {
             <span>{t.navPick}</span>
           </button>
         </div>
-        {dashboard.recent_entries.length === 0 ? (
+        {todayEntries.length === 0 ? (
           <div className="empty-state">
             <p>{t.noEntriesYet}</p>
           </div>
         ) : (
           <div className="list">
-            {dashboard.recent_entries.map((entry) => (
+            {todayEntries.map((entry) => (
               <div key={entry.id} className="list-item">
                 <div className="list-item-main">
                   <div className="list-item-title">{localizeName(entry.labourer_name, lang)}</div>

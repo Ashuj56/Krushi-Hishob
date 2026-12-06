@@ -1996,13 +1996,16 @@ button, input, select, textarea {
 }
 
 .picker-backdrop {
-  align-items: flex-end;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
   padding: 0;
 }
 
 @media (min-width: 600px) {
   .picker-backdrop {
-    align-items: center;
+    justify-content: center;
     padding: 16px;
   }
 }
@@ -2233,4 +2236,181 @@ button, input, select, textarea {
   font-weight: 750;
   text-align: center;
   line-height: 1.35;
+}
+
+
+/* Worker Detail Analysis Modal */
+.list-item-clickable {
+  cursor: pointer;
+}
+
+.list-item-clickable:active {
+  background: var(--surface-alt);
+}
+
+.worker-detail-sheet {
+  max-height: 90vh;
+}
+
+.worker-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.worker-summary-box {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.worker-summary-box.amber {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-border);
+}
+
+.worker-summary-box.green {
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
+}
+
+.worker-summary-label {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.worker-summary-val {
+  font-size: 1.08rem;
+  font-weight: 900;
+  color: var(--text);
+}
+
+.worker-edit-card {
+  background: var(--primary-soft);
+  border: 1.5px solid var(--primary-soft-border);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+
+.worker-days-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 120px;
+}
+
+.worker-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.worker-day-group {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.worker-day-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.86rem;
+  color: var(--text);
+}
+
+.worker-day-totals {
+  font-size: 0.84rem;
+  color: var(--primary);
+}
+
+.worker-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.worker-entry-row:last-child {
+  border-bottom: none;
+}
+
+.worker-entry-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.worker-entry-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.worker-entry-sub {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.worker-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+
+/* Tap-to-Add Bag / Pera Chip Bar */
+.bag-chip-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.bag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.12s ease;
+}
+
+.bag-chip:active {
+  transform: scale(0.95);
+}
+
+.bag-chip-plus {
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
+  color: var(--primary);
+}
+
+.bag-chip-clear {
+  background: var(--danger-soft);
+  border-color: var(--danger-soft-border);
+  color: var(--danger);
+  margin-left: auto;
 }

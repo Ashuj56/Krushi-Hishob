@@ -39,9 +39,9 @@ router.get("/", async (req, res, next) => {
       FROM picking_entries pe
       JOIN labourers l ON l.id = pe.labourer_id
       JOIN fields    f ON f.id = pe.field_id
-      WHERE pe.farmer_id = ?
-      ORDER BY pe.entry_date DESC, pe.id DESC LIMIT 8
-    `, [fid]);
+      WHERE pe.farmer_id = ? AND pe.entry_date = ?
+      ORDER BY pe.id DESC LIMIT 50
+    `, [fid, today]);
 
     const recentPayments = await all(db, `
       SELECT p.id, p.payment_date, p.labourer_id, p.amount, p.method, p.notes,

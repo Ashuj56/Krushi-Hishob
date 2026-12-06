@@ -1,9 +1,25 @@
-import React, { useState, useEffect, useMemo } from "react";
-import { Trash2, Check, Users, Scale, Calendar, MapPin, User, Sparkles, Search, X } from "lucide-react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { Trash2, Check, Users, Scale, Calendar, MapPin, User, Sparkles, Search, X, Plus } from "lucide-react";
 import { api } from "../api";
 import { formatINR, formatKg } from "../i18n";
 import { localizeName } from "../transliterate";
 import SelectModal from "../components/SelectModal";
+
+/** Evaluate inline `+` weight additions like "12.5 + 8 + 14" -> 34.5 */
+function evalWeightExpr(expr) {
+  if (typeof expr === "number") return expr > 0 ? Math.round(expr * 100) / 100 : 0;
+  const parts = String(expr || "")
+    .split("+")
+    .map((p) => parseFloat(p.trim()))
+    .filter((n) => !Number.isNaN(n) && n > 0);
+  const sum = parts.reduce((acc, n) => acc + n, 0);
+  return Math.round(sum * 100) / 100;
+}
+
+/** Allow only digits, decimal points, `+`, and spaces */
+function sanitizeWeightExpr(raw) {
+  return String(raw || "").replace(/[^0-9.+ ]/g, "");
+}
 
 export default function PickPage({
   today,
@@ -27,6 +43,12 @@ export default function PickPage({
   const [bulkWeights, setBulkWeights] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [bulkSearchQuery, setBulkSearchQuery] = useState("");
+  const weightInputRef = useRef(null);
+
+  const dayEntries = useMemo(
+    () => entries.filter((e) => e.entry_date === entryDate),
+    [entries, entryDate]
+  );
 
   const filteredBulkLabourers = useMemo(() => {
     if (!bulkSearchQuery.trim()) return labourers;
@@ -46,11 +68,35 @@ export default function PickPage({
     if (!labourerId && labourers.length > 0) setLabourerId(String(labourers[0].id));
   }, [labourers, labourerId]);
 
-  const parsedWeight = parseFloat(weightKg) || 0;
+  const parsedWeight = evalWeightExpr(weightKg);
   const calculated = Math.round(parsedWeight * ratePerKg * 100) / 100;
+  const bagParts = String(weightKg || "")
+    .split("+")
+    .map((p) => parseFloat(p.trim()))
+    .filter((n) => !Number.isNaN(n) && n > 0);
+
+  function handleAppendBag(amountOrPlus) {
+    const trimmed = String(weightKg || "").trim();
+    if (amountOrPlus === "+") {
+      if (!trimmed || trimmed.endsWith("+")) {
+        weightInputRef.current?.focus();
+        return;
+      }
+      setWeightKg(`${trimmed} + `);
+      weightInputRef.current?.focus();
+      return;
+    }
+    if (!trimmed) {
+      setWeightKg(String(amountOrPlus));
+    } else if (trimmed.endsWith("+")) {
+      setWeightKg(`${trimmed} ${amountOrPlus}`);
+    } else {
+      setWeightKg(`${trimmed} + ${amountOrPlus}`);
+    }
+  }
 
   const bulkTotalKg = Object.values(bulkWeights).reduce(
-    (sum, v) => sum + (parseFloat(v) || 0),
+    (sum, v) => sum + evalWeightExpr(v),
     0
   );
   const bulkTotalAmount = Math.round(bulkTotalKg * ratePerKg * 100) / 100;
@@ -103,7 +149,7 @@ export default function PickPage({
     e.preventDefault();
     if (!fieldId) return;
     const items = Object.entries(bulkWeights)
-      .map(([lid, w]) => ({ labourer_id: Number(lid), weight_kg: parseFloat(w) || 0 }))
+      .map(([lid, w]) => ({ labourer_id: Number(lid), weight_kg: evalWeightExpr(w) }))
       .filter((item) => item.weight_kg > 0);
     if (items.length === 0) return;
 
@@ -254,15 +300,14 @@ export default function PickPage({
             <div className="field-group">
               <label className="field-label">{t.weightKg}</label>
               <input
-                type="number"
-                step="0.1"
-                min="0.1"
+                ref={weightInputRef}
+                type="text"
                 inputMode="decimal"
-                placeholder="0.0"
+                placeholder="e.g. 12.5 + 8"
                 className="input"
-                style={{ fontSize: "1.2rem", fontWeight: 800 }}
+                style={{ fontSize: "1.15rem", fontWeight: 800 }}
                 value={weightKg}
-                onChange={(e) => setWeightKg(e.target.value)}
+                onChange={(e) => setWeightKg(sanitizeWeightExpr(e.target.value))}
                 required
               />
             </div>
@@ -278,9 +323,34 @@ export default function PickPage({
             </div>
           </div>
 
+          {/* Tap-to-Add Bag / Pera Quick Chip Bar */}
+          <div className="bag-chip-bar" role="group" aria-label={t.addBagLabel}>
+            <button
+              type="button"
+              className="bag-chip bag-chip-plus"
+              onClick={() => handleAppendBag("+")}
+            >
+              <Plus size={14} />
+              <span>{t.addBagChip || "Add Bag (+)"}</span>
+            </button>
+            {weightKg && (
+              <button
+                type="button"
+                className="bag-chip bag-chip-clear"
+                onClick={() => setWeightKg("")}
+              >
+                <X size={13} />
+                <span>{t.clearChip || "Clear"}</span>
+              </button>
+            )}
+          </div>
+
           <div className="calc-banner">
             <div>
-              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>{t.calculatedAmount}</div>
+              <div style={{ fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                {t.calculatedAmount}
+                {bagParts.length > 1 ? ` · ${bagParts.length} ${t.bagsCount || "bags"}` : ""}
+              </div>
               <div style={{ fontSize: "0.9rem", color: "var(--text)" }}>
                 {parsedWeight > 0 ? `${parsedWeight} kg × ${formatINR(ratePerKg)}` : `0 kg`}
               </div>
@@ -376,15 +446,16 @@ export default function PickPage({
                   <div className="bulk-row-name">{localizeName(l.name, lang)}</div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <input
-                      type="number"
-                      step="0.1"
-                      min="0"
+                      type="text"
                       inputMode="decimal"
                       placeholder="0"
                       className="bulk-row-input"
                       value={bulkWeights[l.id] || ""}
                       onChange={(e) =>
-                        setBulkWeights((prev) => ({ ...prev, [l.id]: e.target.value }))
+                        setBulkWeights((prev) => ({
+                          ...prev,
+                          [l.id]: sanitizeWeightExpr(e.target.value),
+                        }))
                       }
                     />
                     <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text-muted)" }}>kg</span>
@@ -419,19 +490,19 @@ export default function PickPage({
         <div className="card-header">
           <h2 className="card-title">
             <Scale size={19} color="#196338" />
-            <span>{t.allEntriesHistory}</span>
+            <span>{t.todayPicked} ({entryDate})</span>
           </h2>
-          {entries.length > 0 && (
-            <span className="card-badge-count">{entries.length}</span>
+          {dayEntries.length > 0 && (
+            <span className="card-badge-count">{dayEntries.length}</span>
           )}
         </div>
-        {entries.length === 0 ? (
+        {dayEntries.length === 0 ? (
           <div className="empty-state">
             <p>{t.noEntriesYet}</p>
           </div>
         ) : (
           <div className="list">
-            {entries.map((entry) => (
+            {dayEntries.map((entry) => (
               <div key={entry.id} className="list-item">
                 <div className="list-item-main">
                   <div className="list-item-title">{localizeName(entry.labourer_name, lang)}</div>

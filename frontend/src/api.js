@@ -278,6 +278,8 @@ export const api = {
   },
   createEntry: (data) => postWithOfflineQueue("/entries", data),
   createBulkEntries: (data) => postWithOfflineQueue("/entries/bulk", data),
+  updateEntry: (id, data) =>
+    request(`/entries/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteEntry: (id) => request(`/entries/${id}`, { method: "DELETE" }),
 
   getPayments: (params = {}) => {
