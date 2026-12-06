@@ -14,6 +14,7 @@ export default function PickPage({
   t,
   lang,
   onSaved,
+  onOptimisticEntries,
   onNotify,
   onNavigate,
 }) {
@@ -57,24 +58,44 @@ export default function PickPage({
   async function handleSingleSubmit(e) {
     e.preventDefault();
     if (!labourerId || !fieldId || parsedWeight <= 0) return;
-    setSubmitting(true);
+
+    const prevWeight = weightKg;
+    const prevNotes = notes;
+    const payload = {
+      entry_date: entryDate,
+      labourer_id: Number(labourerId),
+      field_id: Number(fieldId),
+      weight_kg: parsedWeight,
+      rate_per_kg: ratePerKg,
+      notes: prevNotes,
+    };
+    const lab = labourers.find((l) => Number(l.id) === Number(labourerId));
+    const fld = fields.find((f) => Number(f.id) === Number(fieldId));
+    const optimisticRow = {
+      id: `tmp_${Date.now()}`,
+      ...payload,
+      amount: calculated,
+      labourer_name: lab ? lab.name : "",
+      field_name: fld ? fld.name : "",
+    };
+
+    // Optimistic UI: clear form, show toast, and update state immediately
+    setWeightKg("");
+    setNotes("");
+    onNotify(t.entrySaved);
+    if (onOptimisticEntries) onOptimisticEntries([optimisticRow]);
+
     try {
-      await api.createEntry({
-        entry_date: entryDate,
-        labourer_id: Number(labourerId),
-        field_id: Number(fieldId),
-        weight_kg: parsedWeight,
-        rate_per_kg: ratePerKg,
-        notes,
-      });
-      setWeightKg("");
-      setNotes("");
-      onNotify(t.entrySaved);
-      await onSaved();
+      const res = await api.createEntry(payload);
+      if (!res?.queued) {
+        onSaved();
+      }
     } catch (err) {
+      // Restore inputs on real server failure so no data is lost
+      setWeightKg(prevWeight);
+      setNotes(prevNotes);
       onNotify(err.message || t.errorGeneric, true);
-    } finally {
-      setSubmitting(false);
+      onSaved();
     }
   }
 
@@ -86,21 +107,45 @@ export default function PickPage({
       .filter((item) => item.weight_kg > 0);
     if (items.length === 0) return;
 
-    setSubmitting(true);
-    try {
-      await api.createBulkEntries({
+    const prevBulk = { ...bulkWeights };
+    const payload = {
+      entry_date: entryDate,
+      field_id: Number(fieldId),
+      rate_per_kg: ratePerKg,
+      items,
+    };
+    const fld = fields.find((f) => Number(f.id) === Number(fieldId));
+    const optimisticRows = items.map((item, idx) => {
+      const lab = labourers.find((l) => Number(l.id) === item.labourer_id);
+      return {
+        id: `tmp_${Date.now()}_${idx}`,
         entry_date: entryDate,
+        labourer_id: item.labourer_id,
         field_id: Number(fieldId),
+        weight_kg: item.weight_kg,
         rate_per_kg: ratePerKg,
-        items,
-      });
-      setBulkWeights({});
-      onNotify(t.entriesSaved);
-      await onSaved();
+        amount: Math.round(item.weight_kg * ratePerKg * 100) / 100,
+        notes: "",
+        labourer_name: lab ? lab.name : "",
+        field_name: fld ? fld.name : "",
+      };
+    });
+
+    // Optimistic UI: clear inputs, show toast, and update state immediately
+    setBulkWeights({});
+    onNotify(t.entriesSaved);
+    if (onOptimisticEntries) onOptimisticEntries(optimisticRows);
+
+    try {
+      const res = await api.createBulkEntries(payload);
+      if (!res?.queued) {
+        onSaved();
+      }
     } catch (err) {
+      // Restore inputs on real server failure
+      setBulkWeights(prevBulk);
       onNotify(err.message || t.errorGeneric, true);
-    } finally {
-      setSubmitting(false);
+      onSaved();
     }
   }
 

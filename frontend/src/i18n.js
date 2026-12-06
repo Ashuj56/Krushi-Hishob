@@ -147,6 +147,8 @@ export const translations = {
     logoutTitle: "Logout?",
     logoutConfirmMsg: "You can login again anytime using your mobile number and 4-digit PIN.",
     logoutConfirmBtn: "Yes, Logout",
+    offlineQueuedBanner: "Saved on phone — will sync automatically when network returns.",
+    offlineSyncedToast: "Offline records synced!",
   },
   hi: {
     appName: "KrushiHishob",
@@ -288,6 +290,8 @@ export const translations = {
     logoutTitle: "लॉगआउट करें?",
     logoutConfirmMsg: "आप अपने मोबाइल नंबर और 4-अंकों के पिन से कभी भी दोबारा लॉगिन कर सकते हैं।",
     logoutConfirmBtn: "हाँ, लॉगआउट करें",
+    offlineQueuedBanner: "फोन में सहेजा गया — नेटवर्क आते ही अपने आप सिंक हो जाएगा।",
+    offlineSyncedToast: "ऑफलाइन डेटा सिंक हो गया!",
   },
   mr: {
     appName: "KrushiHishob",
@@ -429,6 +433,8 @@ export const translations = {
     logoutTitle: "लॉगआउट करायचे का?",
     logoutConfirmMsg: "तुम्ही तुमचा मोबाईल नंबर आणि ४-अंकी पिन वापरून कधीही पुन्हा लॉगिन करू शकता.",
     logoutConfirmBtn: "होय, लॉगआउट करा",
+    offlineQueuedBanner: "फोनमध्ये सेव्ह केले — नेटवर्क आल्यावर आपोआप सिंक होईल.",
+    offlineSyncedToast: "ऑफलाइन नोंदी सिंक झाल्या!",
   },
 };
 

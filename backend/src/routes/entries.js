@@ -51,19 +51,21 @@ router.post("/", async (req, res, next) => {
 
     const db = await getDb();
     const fid = getFarmerId(req);
-    await requireLabourer(db, Number(labourer_id), fid);
-    await requireField(db, Number(field_id), fid);
+    const [lab, fld] = await Promise.all([
+      requireLabourer(db, Number(labourer_id), fid),
+      requireField(db, Number(field_id), fid),
+    ]);
 
     const rate   = rate_per_kg != null ? Math.round(parseFloat(rate_per_kg) * 100) / 100 : await getRate(db, fid);
     const weight = Math.round(parseFloat(weight_kg) * 100) / 100;
     const amount = Math.round(weight * rate * 100) / 100;
 
-    const { lastInsertRowid } = await run(db,
-      "INSERT INTO picking_entries (farmer_id,entry_date,labourer_id,field_id,weight_kg,rate_per_kg,amount,notes) VALUES (?,?,?,?,?,?,?,?)",
+    const { row } = await run(db,
+      "INSERT INTO picking_entries (farmer_id,entry_date,labourer_id,field_id,weight_kg,rate_per_kg,amount,notes) VALUES (?,?,?,?,?,?,?,?) RETURNING *",
       [fid, entry_date, Number(labourer_id), Number(field_id), weight, rate, amount, notes.trim()]
     );
     invalidateFarmer(fid);
-    res.status(201).json(await get(db, `${JOIN} WHERE pe.id = ?`, [lastInsertRowid]));
+    res.status(201).json({ ...row, labourer_name: lab.name, field_name: fld.name });
   } catch (e) { next(e); }
 });
 
@@ -73,30 +75,61 @@ router.post("/bulk", async (req, res, next) => {
     if (!entry_date || !field_id || !Array.isArray(items) || items.length === 0)
       return res.status(422).json({ detail: "entry_date, field_id and items[] are required" });
 
+    const validItems = items.filter((item) => item && item.weight_kg > 0);
+    if (validItems.length === 0)
+      return res.status(422).json({ detail: "No valid items (weight_kg must be > 0)" });
+
     const db = await getDb();
     const fid = getFarmerId(req);
-    await requireField(db, Number(field_id), fid);
-    const rate = rate_per_kg != null ? Math.round(parseFloat(rate_per_kg) * 100) / 100 : await getRate(db, fid);
+    const [fld, fetchedRate] = await Promise.all([
+      requireField(db, Number(field_id), fid),
+      rate_per_kg != null ? Promise.resolve(Math.round(parseFloat(rate_per_kg) * 100) / 100) : getRate(db, fid),
+    ]);
+    const rate = fetchedRate;
 
-    const ids = [];
-    for (const item of items) {
-      if (!(item.weight_kg > 0)) continue;
-      await requireLabourer(db, Number(item.labourer_id), fid);
-      const weight = Math.round(parseFloat(item.weight_kg) * 100) / 100;
-      const amount = Math.round(weight * rate * 100) / 100;
-      const { lastInsertRowid } = await run(db,
-        "INSERT INTO picking_entries (farmer_id,entry_date,labourer_id,field_id,weight_kg,rate_per_kg,amount,notes) VALUES (?,?,?,?,?,?,?,?)",
-        [fid, entry_date, Number(item.labourer_id), Number(field_id), weight, rate, amount, (item.notes||"").trim()]
-      );
-      ids.push(lastInsertRowid);
+    // Fetch & validate all referenced labourers in 1 query
+    const labIds = [...new Set(validItems.map((i) => Number(i.labourer_id)))];
+    const labPlaceholders = labIds.map(() => "?").join(",");
+    const labRows = await all(
+      db,
+      `SELECT id, name FROM labourers WHERE farmer_id = ? AND id IN (${labPlaceholders})`,
+      [fid, ...labIds]
+    );
+    const labMap = new Map(labRows.map((l) => [Number(l.id), l.name]));
+    for (const lid of labIds) {
+      if (!labMap.has(lid)) {
+        const e = new Error("Labourer not found");
+        e.status = 404;
+        throw e;
+      }
     }
 
-    if (ids.length === 0) return res.status(422).json({ detail: "No valid items (weight_kg must be > 0)" });
+    // Single multi-row INSERT ... RETURNING *
+    const valueGroups = [];
+    const params = [];
+    for (const item of validItems) {
+      const lid = Number(item.labourer_id);
+      const weight = Math.round(parseFloat(item.weight_kg) * 100) / 100;
+      const amount = Math.round(weight * rate * 100) / 100;
+      valueGroups.push("(?,?,?,?,?,?,?,?)");
+      params.push(fid, entry_date, lid, Number(field_id), weight, rate, amount, (item.notes || "").trim());
+    }
 
-    const placeholders = ids.map(() => "?").join(",");
-    const rows = await all(db, `${JOIN} WHERE pe.id IN (${placeholders}) ORDER BY pe.id DESC`, ids);
+    const { rows } = await run(
+      db,
+      `INSERT INTO picking_entries (farmer_id,entry_date,labourer_id,field_id,weight_kg,rate_per_kg,amount,notes) VALUES ${valueGroups.join(",")} RETURNING *`,
+      params
+    );
     invalidateFarmer(fid);
-    res.status(201).json(rows);
+    res.status(201).json(
+      rows
+        .map((r) => ({
+          ...r,
+          labourer_name: labMap.get(Number(r.labourer_id)) || "",
+          field_name: fld.name,
+        }))
+        .reverse()
+    );
   } catch (e) { next(e); }
 });
 

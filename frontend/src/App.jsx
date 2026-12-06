@@ -9,7 +9,7 @@ import {
   NotebookText,      // Reports → Khata / Bahi-Khata ledger
 } from "lucide-react";
 import { CottonCropIcon, FarmWorkersIcon } from "./components/FarmNavIcons";
-import { api } from "./api";
+import { api, syncOfflineQueue, getOfflineQueueCount, clearSwrCache } from "./api";
 import { LANGUAGES, translations, formatINR } from "./i18n";
 import CottonLogo from "./components/CottonLogo";
 import LanguageSelectScreen from "./components/LanguageSelectScreen";
@@ -74,6 +74,10 @@ function AppFlow() {
   const [rateInput, setRateInput] = useState("10");
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== "undefined" ? navigator.onLine !== false : true
+  );
+  const [offlineQueueCount, setOfflineQueueCount] = useState(() => getOfflineQueueCount());
   const t = translations[lang || "en"] || translations.en;
 
   const showToast = useCallback((message, isError = false) => {
@@ -83,6 +87,19 @@ function AppFlow() {
 
   const refreshAll = useCallback(async () => {
     if (!farmer) return;
+
+    // Stale-While-Revalidate: hydrate immediately from localStorage cache (0ms render)
+    const snap = api.getCachedSnapshot(today);
+    if (snap.dashboard) {
+      setDashboard((prev) => prev || snap.dashboard);
+      setRatePerKg(snap.dashboard.rate_per_kg);
+      setRateInput(String(snap.dashboard.rate_per_kg));
+    }
+    if (snap.labourers) setLabourers((prev) => (prev.length ? prev : snap.labourers));
+    if (snap.fields) setFields((prev) => (prev.length ? prev : snap.fields));
+    if (snap.entries) setEntries((prev) => (prev.length ? prev : snap.entries));
+    if (snap.payments) setPayments((prev) => (prev.length ? prev : snap.payments));
+
     try {
       const [dash, labs, flds, ents, pays] = await Promise.all([
         api.getDashboard(today),
@@ -99,13 +116,112 @@ function AppFlow() {
       setEntries(ents);
       setPayments(pays);
     } catch (err) {
-      showToast(err.message || t.errorGeneric, true);
+      // Only alert if we have no cached data at all
+      if (!snap.dashboard) {
+        showToast(err.message || t.errorGeneric, true);
+      }
     }
   }, [today, farmer, showToast, t.errorGeneric]);
 
   useEffect(() => {
     if (farmer && onboarded) refreshAll();
   }, [farmer, onboarded, refreshAll]);
+
+  // Offline Sync Listener: automatically sync queued weights & payments when network returns
+  useEffect(() => {
+    const updateQueue = () => setOfflineQueueCount(getOfflineQueueCount());
+
+    async function handleOnline() {
+      setIsOnline(true);
+      updateQueue();
+      if (!farmer) return;
+      const { synced } = await syncOfflineQueue();
+      updateQueue();
+      if (synced > 0) {
+        showToast(`${t.offlineSyncedToast} (${synced}) ✓`);
+        refreshAll();
+      }
+    }
+
+    function handleOffline() {
+      setIsOnline(false);
+    }
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("kh-queue-changed", updateQueue);
+
+    // Attempt sync on mount if already online and queue has pending items
+    if (farmer && navigator.onLine !== false && getOfflineQueueCount() > 0) {
+      handleOnline();
+    }
+
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("kh-queue-changed", updateQueue);
+    };
+  }, [farmer, refreshAll, showToast, t.offlineSyncedToast]);
+
+  // Optimistic UI updaters so Home/Weighing/Payment reflect changes in 0ms
+  const applyOptimisticEntries = useCallback((newRows) => {
+    const addedKg = newRows.reduce((s, r) => s + Number(r.weight_kg || 0), 0);
+    const addedAmt = newRows.reduce((s, r) => s + Number(r.amount || 0), 0);
+    setEntries((prev) => [...newRows, ...prev]);
+    setLabourers((prev) =>
+      prev.map((l) => {
+        const mine = newRows.filter((r) => Number(r.labourer_id) === Number(l.id));
+        if (!mine.length) return l;
+        const mKg = mine.reduce((s, r) => s + Number(r.weight_kg || 0), 0);
+        const mAmt = mine.reduce((s, r) => s + Number(r.amount || 0), 0);
+        return {
+          ...l,
+          total_kg: Math.round((Number(l.total_kg || 0) + mKg) * 100) / 100,
+          total_earnings: Math.round((Number(l.total_earnings || 0) + mAmt) * 100) / 100,
+          pending_balance: Math.round((Number(l.pending_balance || 0) + mAmt) * 100) / 100,
+        };
+      })
+    );
+    setDashboard((prev) => {
+      if (!prev) return prev;
+      const isToday = newRows.some((r) => r.entry_date === today);
+      return {
+        ...prev,
+        today_kg: isToday ? Math.round((Number(prev.today_kg || 0) + addedKg) * 100) / 100 : prev.today_kg,
+        today_earnings: isToday ? Math.round((Number(prev.today_earnings || 0) + addedAmt) * 100) / 100 : prev.today_earnings,
+        total_kg: Math.round((Number(prev.total_kg || 0) + addedKg) * 100) / 100,
+        total_earnings: Math.round((Number(prev.total_earnings || 0) + addedAmt) * 100) / 100,
+        pending_balance: Math.round((Number(prev.pending_balance || 0) + addedAmt) * 100) / 100,
+        recent_entries: [...newRows, ...(prev.recent_entries || [])].slice(0, 8),
+      };
+    });
+  }, [today]);
+
+  const applyOptimisticPayment = useCallback((newPay) => {
+    const amt = Number(newPay.amount || 0);
+    setPayments((prev) => [newPay, ...prev]);
+    setLabourers((prev) =>
+      prev.map((l) =>
+        Number(l.id) === Number(newPay.labourer_id)
+          ? {
+              ...l,
+              total_paid: Math.round((Number(l.total_paid || 0) + amt) * 100) / 100,
+              pending_balance: Math.round((Number(l.pending_balance || 0) - amt) * 100) / 100,
+            }
+          : l
+      )
+    );
+    setDashboard((prev) =>
+      prev
+        ? {
+            ...prev,
+            total_paid: Math.round((Number(prev.total_paid || 0) + amt) * 100) / 100,
+            pending_balance: Math.round((Number(prev.pending_balance || 0) - amt) * 100) / 100,
+            recent_payments: [newPay, ...(prev.recent_payments || [])].slice(0, 5),
+          }
+        : prev
+    );
+  }, []);
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -145,6 +261,7 @@ function AppFlow() {
 
   function handleLogoutConfirm() {
     setLogoutModalOpen(false);
+    clearSwrCache();
     localStorage.removeItem("cottonhishob_farmer");
     localStorage.removeItem("cottonhishob_farmer_id");
     localStorage.removeItem("cottonhishob_token");
@@ -332,6 +449,15 @@ function AppFlow() {
         <div className={`toast ${toast.isError ? "error" : ""}`}>{toast.message}</div>
       )}
 
+      {(!isOnline || offlineQueueCount > 0) && (
+        <div className="offline-sync-banner" role="status">
+          <span>
+            📡 {t.offlineQueuedBanner}
+            {offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
+          </span>
+        </div>
+      )}
+
       <main className="main-content">
         {page === "home" && (
           <DashboardPage
@@ -351,6 +477,7 @@ function AppFlow() {
             t={t}
             lang={lang}
             onSaved={refreshAll}
+            onOptimisticEntries={applyOptimisticEntries}
             onNotify={showToast}
             onNavigate={setPage}
           />
@@ -363,6 +490,7 @@ function AppFlow() {
             t={t}
             lang={lang}
             onSaved={refreshAll}
+            onOptimisticPayment={applyOptimisticPayment}
             onNotify={showToast}
             onNavigate={setPage}
           />

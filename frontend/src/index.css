@@ -2221,3 +2221,16 @@ button, input, select, textarea {
 .btn-danger-solid:hover:not(:disabled) {
   background: var(--danger-hover);
 }
+
+
+/* Offline / Queued Sync Banner */
+.offline-sync-banner {
+  background: #fef3c7;
+  color: #92400e;
+  border-bottom: 1px solid #fde68a;
+  padding: 8px 14px;
+  font-size: 0.84rem;
+  font-weight: 750;
+  text-align: center;
+  line-height: 1.35;
+}

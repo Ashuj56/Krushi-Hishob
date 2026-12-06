@@ -46,15 +46,15 @@ router.post("/", async (req, res, next) => {
 
     const db = await getDb();
     const fid = getFarmerId(req);
-    await requireLabourer(db, Number(labourer_id), fid);
+    const lab = await requireLabourer(db, Number(labourer_id), fid);
     const amt = Math.round(parseFloat(amount) * 100) / 100;
 
-    const { lastInsertRowid } = await run(db,
-      "INSERT INTO payments (farmer_id,payment_date,labourer_id,amount,method,notes) VALUES (?,?,?,?,?,?)",
+    const { row } = await run(db,
+      "INSERT INTO payments (farmer_id,payment_date,labourer_id,amount,method,notes) VALUES (?,?,?,?,?,?) RETURNING *",
       [fid, payment_date, Number(labourer_id), amt, (method||"Cash").trim(), notes.trim()]
     );
     invalidateFarmer(fid);
-    res.status(201).json(await get(db, `${JOIN} WHERE p.id = ?`, [lastInsertRowid]));
+    res.status(201).json({ ...row, labourer_name: lab.name });
   } catch (e) { next(e); }
 });
 

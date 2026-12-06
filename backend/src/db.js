@@ -63,7 +63,10 @@ async function initDb() {
   _pool = new Pool({
     connectionString,
     ssl: isLocal ? false : { rejectUnauthorized: false },
-    max: 10,
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    keepAlive: true,
   });
 
   // Ensure schema exists in Supabase PostgreSQL
@@ -172,8 +175,13 @@ async function run(db, sql, params = []) {
     pgSql += " RETURNING id";
   }
   const res = await db.query(pgSql, params);
-  const id = res.rows && res.rows[0] ? res.rows[0].id : null;
-  return { lastInsertRowid: id, rowCount: res.rowCount };
+  const row = res.rows && res.rows[0] ? res.rows[0] : null;
+  return {
+    lastInsertRowid: row ? row.id : null,
+    row,
+    rows: res.rows || [],
+    rowCount: res.rowCount,
+  };
 }
 
 // ─── Domain helpers with Farmer ID Scoping ────────────────────────────────────
@@ -186,7 +194,7 @@ async function getRate(db, farmerId = 1) {
 }
 
 async function requireLabourer(db, id, farmerId = 1) {
-  const row = await get(db, "SELECT id FROM labourers WHERE id = ? AND farmer_id = ?", [id, farmerId]);
+  const row = await get(db, "SELECT id, name FROM labourers WHERE id = ? AND farmer_id = ?", [id, farmerId]);
   if (!row) {
     const e = new Error("Labourer not found");
     e.status = 404;
@@ -196,7 +204,7 @@ async function requireLabourer(db, id, farmerId = 1) {
 }
 
 async function requireField(db, id, farmerId = 1) {
-  const row = await get(db, "SELECT id FROM fields WHERE id = ? AND farmer_id = ?", [id, farmerId]);
+  const row = await get(db, "SELECT id, name FROM fields WHERE id = ? AND farmer_id = ?", [id, farmerId]);
   if (!row) {
     const e = new Error("Field not found");
     e.status = 404;

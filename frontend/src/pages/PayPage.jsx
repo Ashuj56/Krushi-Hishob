@@ -12,6 +12,7 @@ export default function PayPage({
   t,
   lang,
   onSaved,
+  onOptimisticPayment,
   onNotify,
   onNavigate,
 }) {
@@ -48,23 +49,38 @@ export default function PayPage({
     const amt = parseFloat(amount) || 0;
     if (!labourerId || amt <= 0) return;
 
-    setSubmitting(true);
+    const prevAmount = amount;
+    const prevNotes = notes;
+    const payload = {
+      payment_date: paymentDate,
+      labourer_id: Number(labourerId),
+      amount: amt,
+      method,
+      notes: prevNotes,
+    };
+    const optimisticRow = {
+      id: `tmp_${Date.now()}`,
+      ...payload,
+      labourer_name: selectedLabourer ? selectedLabourer.name : "",
+    };
+
+    // Optimistic UI: clear form, show toast, and update state immediately
+    setAmount("");
+    setNotes("");
+    onNotify(t.paymentSaved);
+    if (onOptimisticPayment) onOptimisticPayment(optimisticRow);
+
     try {
-      await api.createPayment({
-        payment_date: paymentDate,
-        labourer_id: Number(labourerId),
-        amount: amt,
-        method,
-        notes,
-      });
-      setAmount("");
-      setNotes("");
-      onNotify(t.paymentSaved);
-      await onSaved();
+      const res = await api.createPayment(payload);
+      if (!res?.queued) {
+        onSaved();
+      }
     } catch (err) {
+      // Restore form inputs on real server failure
+      setAmount(prevAmount);
+      setNotes(prevNotes);
       onNotify(err.message || t.errorGeneric, true);
-    } finally {
-      setSubmitting(false);
+      onSaved();
     }
   }
 
