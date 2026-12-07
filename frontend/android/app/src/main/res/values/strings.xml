@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KrushiHishob</string>
+    <string name="title_activity_main">KrushiHishob</string>
+    <string name="package_name">com.krushihishob.app</string>
+    <string name="custom_url_scheme">com.krushihishob.app</string>
+</resources>
