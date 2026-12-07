@@ -53,7 +53,7 @@ function AppFlow() {
   });
   const [farmer, setFarmer] = useState(() => {
     const saved = localStorage.getItem("cottonhishob_farmer");
-    if (saved) { try { return JSON.parse(saved); } catch (_) {} }
+    if (saved) { try { return JSON.parse(saved); } catch (_) { } }
     return null;
   });
   const [onboarded, setOnboarded] = useState(
@@ -78,6 +78,7 @@ function AppFlow() {
     typeof navigator !== "undefined" ? navigator.onLine !== false : true
   );
   const [offlineQueueCount, setOfflineQueueCount] = useState(() => getOfflineQueueCount());
+  const [justSynced, setJustSynced] = useState(false);
   const t = translations[lang || "en"] || translations.en;
 
   const showToast = useCallback((message, isError = false) => {
@@ -127,20 +128,29 @@ function AppFlow() {
     if (farmer && onboarded) refreshAll();
   }, [farmer, onboarded, refreshAll]);
 
-  // Offline Sync Listener: automatically sync queued weights & payments when network returns
+  // Offline Sync Engine: mount + online event + 30s interval when items remain
   useEffect(() => {
     const updateQueue = () => setOfflineQueueCount(getOfflineQueueCount());
 
-    async function handleOnline() {
-      setIsOnline(true);
+    async function runSync() {
       updateQueue();
-      if (!farmer) return;
-      const { synced } = await syncOfflineQueue();
+      if (!farmer || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      if (getOfflineQueueCount() === 0) return;
+      const { synced, remaining } = await syncOfflineQueue();
       updateQueue();
       if (synced > 0) {
+        if (remaining === 0) {
+          setJustSynced(true);
+          setTimeout(() => setJustSynced(false), 3500);
+        }
         showToast(`${t.offlineSyncedToast} (${synced}) ✓`);
         refreshAll();
       }
+    }
+
+    function handleOnline() {
+      setIsOnline(true);
+      runSync();
     }
 
     function handleOffline() {
@@ -151,12 +161,20 @@ function AppFlow() {
     window.addEventListener("offline", handleOffline);
     window.addEventListener("kh-queue-changed", updateQueue);
 
-    // Attempt sync on mount if already online and queue has pending items
+    // 1) Sync on mount if online and queue has pending items
     if (farmer && navigator.onLine !== false && getOfflineQueueCount() > 0) {
-      handleOnline();
+      runSync();
     }
 
+    // 2) Sync every 30 seconds if items remain in the queue
+    const intervalId = setInterval(() => {
+      if (farmer && navigator.onLine !== false && getOfflineQueueCount() > 0) {
+        runSync();
+      }
+    }, 30000);
+
     return () => {
+      clearInterval(intervalId);
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
       window.removeEventListener("kh-queue-changed", updateQueue);
@@ -204,21 +222,21 @@ function AppFlow() {
       prev.map((l) =>
         Number(l.id) === Number(newPay.labourer_id)
           ? {
-              ...l,
-              total_paid: Math.round((Number(l.total_paid || 0) + amt) * 100) / 100,
-              pending_balance: Math.round((Number(l.pending_balance || 0) - amt) * 100) / 100,
-            }
+            ...l,
+            total_paid: Math.round((Number(l.total_paid || 0) + amt) * 100) / 100,
+            pending_balance: Math.round((Number(l.pending_balance || 0) - amt) * 100) / 100,
+          }
           : l
       )
     );
     setDashboard((prev) =>
       prev
         ? {
-            ...prev,
-            total_paid: Math.round((Number(prev.total_paid || 0) + amt) * 100) / 100,
-            pending_balance: Math.round((Number(prev.pending_balance || 0) - amt) * 100) / 100,
-            recent_payments: [newPay, ...(prev.recent_payments || [])].slice(0, 5),
-          }
+          ...prev,
+          total_paid: Math.round((Number(prev.total_paid || 0) + amt) * 100) / 100,
+          pending_balance: Math.round((Number(prev.pending_balance || 0) - amt) * 100) / 100,
+          recent_payments: [newPay, ...(prev.recent_payments || [])].slice(0, 5),
+        }
         : prev
     );
   }, []);
@@ -374,6 +392,18 @@ function AppFlow() {
           </div>
 
           <div className="header-controls">
+            {/* Sync Status Pill */}
+            {(!isOnline || offlineQueueCount > 0) ? (
+              <span className="sync-pill sync-pill-amber" title={t.offlineQueuedBanner}>
+                {t.statusOffline || "Offline"}
+                {offlineQueueCount > 0 ? ` (${offlineQueueCount})` : ""}
+              </span>
+            ) : justSynced ? (
+              <span className="sync-pill sync-pill-green">
+                {t.statusSynced || "Synced ✓"}
+              </span>
+            ) : null}
+
             {/* Rate Pill */}
             <button
               type="button"

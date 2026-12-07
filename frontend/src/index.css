@@ -2414,3 +2414,30 @@ button, input, select, textarea {
   color: var(--danger);
   margin-left: auto;
 }
+
+
+/* Header Sync Status Pills */
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: var(--radius-pill);
+  padding: 4px 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.sync-pill-amber {
+  background: rgba(245, 158, 11, 0.28);
+  color: #fef3c7;
+  border: 1px solid rgba(253, 230, 138, 0.5);
+}
+
+.sync-pill-green {
+  background: rgba(34, 197, 94, 0.28);
+  color: #dcfce7;
+  border: 1px solid rgba(134, 239, 172, 0.5);
+}

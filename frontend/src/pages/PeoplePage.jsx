@@ -67,18 +67,20 @@ export default function PeoplePage({ labourers, fields, entries = [], t, lang, o
     if (!lName.trim()) return;
     setSubmitting(true);
     try {
+      let res;
       if (editingLabourer) {
-        await api.updateLabourer(editingLabourer.id, {
+        res = await api.updateLabourer(editingLabourer.id, {
           name: lName.trim(),
           phone: lPhone.trim(),
         });
       } else {
-        await api.createLabourer({ name: lName.trim(), phone: lPhone.trim() });
+        res = await api.createLabourer({ name: lName.trim(), phone: lPhone.trim() });
       }
       setLName("");
       setLPhone("");
       setEditingLabourer(null);
       setLabourerModalOpen(false);
+      if (res?.offline) onNotify(t.savedOfflineToast);
       await onSaved();
     } catch (err) {
       onNotify(err.message || t.errorGeneric, true);
@@ -90,7 +92,8 @@ export default function PeoplePage({ labourers, fields, entries = [], t, lang, o
   async function handleDeleteLabourer(id) {
     if (!window.confirm(t.deleteConfirm)) return;
     try {
-      await api.deleteLabourer(id);
+      const res = await api.deleteLabourer(id);
+      if (res?.offline) onNotify(t.savedOfflineToast);
       await onSaved();
     } catch (err) {
       onNotify(err.message || t.errorGeneric, true);
@@ -103,18 +106,20 @@ export default function PeoplePage({ labourers, fields, entries = [], t, lang, o
     setSubmitting(true);
     try {
       const area = fArea ? parseFloat(fArea) : null;
+      let res;
       if (editingField) {
-        await api.updateField(editingField.id, {
+        res = await api.updateField(editingField.id, {
           name: fName.trim(),
           area_acres: area,
         });
       } else {
-        await api.createField({ name: fName.trim(), area_acres: area });
+        res = await api.createField({ name: fName.trim(), area_acres: area });
       }
       setFName("");
       setFArea("");
       setEditingField(null);
       setFieldModalOpen(false);
+      if (res?.offline) onNotify(t.savedOfflineToast);
       await onSaved();
     } catch (err) {
       onNotify(err.message || t.errorGeneric, true);
@@ -126,7 +131,8 @@ export default function PeoplePage({ labourers, fields, entries = [], t, lang, o
   async function handleDeleteField(id) {
     if (!window.confirm(t.deleteConfirm)) return;
     try {
-      await api.deleteField(id);
+      const res = await api.deleteField(id);
+      if (res?.offline) onNotify(t.savedOfflineToast);
       await onSaved();
     } catch (err) {
       onNotify(err.message || t.errorGeneric, true);

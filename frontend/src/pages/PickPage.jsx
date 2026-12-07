@@ -133,9 +133,10 @@ export default function PickPage({
 
     try {
       const res = await api.createEntry(payload);
-      if (!res?.queued) {
-        onSaved();
+      if (res?.offline) {
+        onNotify(t.savedOfflineToast || t.entrySaved);
       }
+      onSaved();
     } catch (err) {
       // Restore inputs on real server failure so no data is lost
       setWeightKg(prevWeight);
@@ -184,9 +185,10 @@ export default function PickPage({
 
     try {
       const res = await api.createBulkEntries(payload);
-      if (!res?.queued) {
-        onSaved();
+      if (res?.offline) {
+        onNotify(t.savedOfflineToast || t.entriesSaved);
       }
+      onSaved();
     } catch (err) {
       // Restore inputs on real server failure
       setBulkWeights(prevBulk);
@@ -441,27 +443,70 @@ export default function PickPage({
             </div>
           ) : (
             <div className="list">
-              {filteredBulkLabourers.map((l) => (
-                <div key={l.id} className="bulk-row">
-                  <div className="bulk-row-name">{localizeName(l.name, lang)}</div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0"
-                      className="bulk-row-input"
-                      value={bulkWeights[l.id] || ""}
-                      onChange={(e) =>
-                        setBulkWeights((prev) => ({
-                          ...prev,
-                          [l.id]: sanitizeWeightExpr(e.target.value),
-                        }))
-                      }
-                    />
-                    <span style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text-muted)" }}>kg</span>
+              {filteredBulkLabourers.map((l) => {
+                const rawVal = bulkWeights[l.id] || "";
+                const rowKg = evalWeightExpr(rawVal);
+                const rowBags = String(rawVal)
+                  .split("+")
+                  .map((p) => parseFloat(p.trim()))
+                  .filter((n) => !Number.isNaN(n) && n > 0);
+                return (
+                  <div key={l.id} className="bulk-row">
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="bulk-row-name">{localizeName(l.name, lang)}</div>
+                      {rowBags.length > 1 && (
+                        <div style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--primary)" }}>
+                          {rowBags.length} {t.bagsCount || "bags"} = {formatKg(rowKg)}
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                      <input
+                        id={`bulk-input-${l.id}`}
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0"
+                        className="bulk-row-input"
+                        value={rawVal}
+                        onChange={(e) =>
+                          setBulkWeights((prev) => ({
+                            ...prev,
+                            [l.id]: sanitizeWeightExpr(e.target.value),
+                          }))
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="bag-chip bag-chip-plus"
+                        style={{ padding: "8px 10px" }}
+                        title={t.addBagChip || "Add Bag (+)"}
+                        onClick={() => {
+                          const trimmed = String(rawVal).trim();
+                          if (trimmed && !trimmed.endsWith("+")) {
+                            setBulkWeights((prev) => ({ ...prev, [l.id]: `${trimmed} + ` }));
+                          }
+                          document.getElementById(`bulk-input-${l.id}`)?.focus();
+                        }}
+                      >
+                        <Plus size={14} />
+                      </button>
+                      {rawVal && (
+                        <button
+                          type="button"
+                          className="bag-chip bag-chip-clear"
+                          style={{ padding: "8px 8px", marginLeft: 0 }}
+                          title={t.clearChip || "Clear"}
+                          onClick={() =>
+                            setBulkWeights((prev) => ({ ...prev, [l.id]: "" }))
+                          }
+                        >
+                          <X size={13} />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

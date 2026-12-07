@@ -160,6 +160,10 @@ export const translations = {
     addBagChip: "Add Bag (+)",
     clearChip: "Clear",
     bagsCount: "bags",
+    savedOfflineToast: "Saved offline — will sync automatically",
+    statusOffline: "Offline",
+    statusPendingSync: "pending sync",
+    statusSynced: "Synced ✓",
   },
   hi: {
     appName: "KrushiHishob",
@@ -314,6 +318,10 @@ export const translations = {
     addBagChip: "बोरा जोड़ें (+)",
     clearChip: "साफ़ करें",
     bagsCount: "बोरे",
+    savedOfflineToast: "ऑफलाइन सहेजा गया — नेटवर्क आते ही सिंक होगा",
+    statusOffline: "ऑफलाइन",
+    statusPendingSync: "बाकी सिंक",
+    statusSynced: "सिंक हो गया ✓",
   },
   mr: {
     appName: "KrushiHishob",
@@ -468,6 +476,10 @@ export const translations = {
     addBagChip: "पोते जोडा (+)",
     clearChip: "पुसा",
     bagsCount: "पोती",
+    savedOfflineToast: "ऑफलाइन सेव्ह केले — नेटवर्क आल्यावर आपोआप सिंक होईल",
+    statusOffline: "ऑफलाइन",
+    statusPendingSync: "सिंक बाकी",
+    statusSynced: "सिंक झाले ✓",
   },
 };
 

@@ -72,9 +72,10 @@ export default function PayPage({
 
     try {
       const res = await api.createPayment(payload);
-      if (!res?.queued) {
-        onSaved();
+      if (res?.offline) {
+        onNotify(t.savedOfflineToast || t.paymentSaved);
       }
+      onSaved();
     } catch (err) {
       // Restore form inputs on real server failure
       setAmount(prevAmount);
