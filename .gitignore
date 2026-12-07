@@ -33,3 +33,12 @@ pnpm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# Capacitor & Android build outputs (keep source files, ignore compiled artifacts)
+android/app/build/
+android/build/
+android/.gradle/
+android/captures/
+android/local.properties
+*.apk
+*.aab
