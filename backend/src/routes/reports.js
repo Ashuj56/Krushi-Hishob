@@ -38,11 +38,11 @@ router.get("/", async (req, res, next) => {
     const db = await getDb();
 
     const sumPick = await get(db,
-      "SELECT COALESCE(SUM(weight_kg),0) AS total_kg, COALESCE(SUM(amount),0) AS total_earnings, COUNT(*) AS entry_count FROM picking_entries WHERE entry_date BETWEEN ? AND ? AND farmer_id = ?",
+      "SELECT COALESCE(SUM(weight_kg),0) AS total_kg, COALESCE(SUM(amount),0) AS total_earnings, COUNT(*) AS entry_count FROM picking_entries WHERE entry_date BETWEEN ? AND ? AND farmer_id = ? AND deleted_at IS NULL",
       [start, end, fid]
     );
     const sumPay = await get(db,
-      "SELECT COALESCE(SUM(amount),0) AS total_paid FROM payments WHERE payment_date BETWEEN ? AND ? AND farmer_id = ?",
+      "SELECT COALESCE(SUM(amount),0) AS total_paid FROM payments WHERE payment_date BETWEEN ? AND ? AND farmer_id = ? AND deleted_at IS NULL",
       [start, end, fid]
     );
 
@@ -53,13 +53,13 @@ router.get("/", async (req, res, next) => {
       FROM labourers l
       LEFT JOIN (
         SELECT labourer_id, SUM(weight_kg) AS total_kg, SUM(amount) AS total_earnings
-        FROM picking_entries WHERE entry_date BETWEEN ? AND ? AND farmer_id = ? GROUP BY labourer_id
+        FROM picking_entries WHERE entry_date BETWEEN ? AND ? AND farmer_id = ? AND deleted_at IS NULL GROUP BY labourer_id
       ) pe ON pe.labourer_id = l.id
       LEFT JOIN (
         SELECT labourer_id, SUM(amount) AS total_paid
-        FROM payments WHERE payment_date BETWEEN ? AND ? AND farmer_id = ? GROUP BY labourer_id
+        FROM payments WHERE payment_date BETWEEN ? AND ? AND farmer_id = ? AND deleted_at IS NULL GROUP BY labourer_id
       ) p ON p.labourer_id = l.id
-      WHERE l.farmer_id = ? AND (COALESCE(pe.total_kg,0) > 0 OR COALESCE(p.total_paid,0) > 0)
+      WHERE l.farmer_id = ? AND l.deleted_at IS NULL AND (COALESCE(pe.total_kg,0) > 0 OR COALESCE(p.total_paid,0) > 0)
       ORDER BY total_kg DESC, l.name ASC
     `, [start, end, fid, start, end, fid, fid]);
 
@@ -67,8 +67,8 @@ router.get("/", async (req, res, next) => {
       SELECT f.id AS field_id, f.name AS field_name,
              COALESCE(SUM(pe.weight_kg),0) AS total_kg, COALESCE(SUM(pe.amount),0) AS total_earnings
       FROM fields f
-      JOIN picking_entries pe ON pe.field_id = f.id AND pe.farmer_id = ?
-      WHERE pe.entry_date BETWEEN ? AND ? AND f.farmer_id = ?
+      JOIN picking_entries pe ON pe.field_id = f.id AND pe.farmer_id = ? AND pe.deleted_at IS NULL
+      WHERE pe.entry_date BETWEEN ? AND ? AND f.farmer_id = ? AND f.deleted_at IS NULL
       GROUP BY f.id, f.name
       ORDER BY total_kg DESC, f.name ASC
     `, [fid, start, end, fid]);
@@ -77,7 +77,7 @@ router.get("/", async (req, res, next) => {
       SELECT entry_date AS date,
              COALESCE(SUM(weight_kg),0) AS total_kg, COALESCE(SUM(amount),0) AS total_earnings
       FROM picking_entries
-      WHERE entry_date BETWEEN ? AND ? AND farmer_id = ?
+      WHERE entry_date BETWEEN ? AND ? AND farmer_id = ? AND deleted_at IS NULL
       GROUP BY entry_date ORDER BY entry_date DESC
     `, [start, end, fid]);
 

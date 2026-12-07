@@ -19,8 +19,8 @@ router.get("/", async (req, res, next) => {
              COALESCE(SUM(pe.amount),0)    AS total_earnings,
              COUNT(pe.id)                  AS entry_count
       FROM fields f
-      LEFT JOIN picking_entries pe ON pe.field_id = f.id AND pe.farmer_id = ?
-      WHERE f.farmer_id = ?
+      LEFT JOIN picking_entries pe ON pe.field_id = f.id AND pe.farmer_id = ? AND pe.deleted_at IS NULL
+      WHERE f.farmer_id = ? AND f.deleted_at IS NULL
       GROUP BY f.id, f.name, f.area_acres, f.notes, f.created_at
       ORDER BY f.name ASC
     `;
@@ -45,11 +45,10 @@ router.post("/", async (req, res, next) => {
 
     const db = await getDb();
     const fid = getFarmerId(req);
-    const { lastInsertRowid } = await run(db,
-      "INSERT INTO fields (farmer_id, name, area_acres, notes) VALUES (?, ?, ?, ?)",
+    const { row } = await run(db,
+      "INSERT INTO fields (farmer_id, name, area_acres, notes) VALUES (?, ?, ?, ?) RETURNING *",
       [fid, name, area, (req.body.notes || "").trim()]
     );
-    const row = await get(db, "SELECT * FROM fields WHERE id=? AND farmer_id = ?", [lastInsertRowid, fid]);
     invalidateFarmer(fid);
     res.status(201).json({ ...row, total_kg: 0, total_earnings: 0, entry_count: 0 });
   } catch (e) { next(e); }
@@ -60,7 +59,7 @@ router.put("/:id", async (req, res, next) => {
     const db = await getDb();
     const fid = getFarmerId(req);
     const id = Number(req.params.id);
-    const ex = await get(db, "SELECT * FROM fields WHERE id=? AND farmer_id = ?", [id, fid]);
+    const ex = await get(db, "SELECT * FROM fields WHERE id=? AND farmer_id = ? AND deleted_at IS NULL", [id, fid]);
     if (!ex) return res.status(404).json({ detail: "Field not found" });
 
     const name  = req.body.name       != null ? req.body.name.trim() : ex.name;
@@ -68,9 +67,9 @@ router.put("/:id", async (req, res, next) => {
     const area  = req.body.area_acres != null ? (parseFloat(req.body.area_acres) || null) : ex.area_acres;
     const notes = req.body.notes      != null ? req.body.notes.trim() : ex.notes;
 
-    await run(db, "UPDATE fields SET name=?,area_acres=?,notes=? WHERE id=? AND farmer_id = ?", [name, area, notes, id, fid]);
+    await run(db, "UPDATE fields SET name=?,area_acres=?,notes=? WHERE id=? AND farmer_id = ? AND deleted_at IS NULL", [name, area, notes, id, fid]);
     invalidateFarmer(fid);
-    res.json(await get(db, "SELECT * FROM fields WHERE id=? AND farmer_id = ?", [id, fid]));
+    res.json(await get(db, "SELECT * FROM fields WHERE id=? AND farmer_id = ? AND deleted_at IS NULL", [id, fid]));
   } catch (e) { next(e); }
 });
 
@@ -80,7 +79,7 @@ router.delete("/:id", async (req, res, next) => {
     const fid = getFarmerId(req);
     const id = Number(req.params.id);
     await requireField(db, id, fid);
-    await run(db, "DELETE FROM fields WHERE id=? AND farmer_id = ?", [id, fid]);
+    await run(db, "UPDATE fields SET deleted_at = NOW() WHERE id=? AND farmer_id = ? AND deleted_at IS NULL", [id, fid]);
     invalidateFarmer(fid);
     res.json({ deleted: true, id });
   } catch (e) { next(e); }

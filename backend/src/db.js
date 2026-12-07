@@ -63,7 +63,7 @@ async function initDb() {
   _pool = new Pool({
     connectionString,
     ssl: isLocal ? false : { rejectUnauthorized: false },
-    max: 5,
+    max: 15,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 10000,
     keepAlive: true,
@@ -92,7 +92,8 @@ async function initDb() {
       phone      TEXT NOT NULL DEFAULT '',
       notes      TEXT NOT NULL DEFAULT '',
       is_active  INTEGER NOT NULL DEFAULT 1,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS fields (
@@ -101,7 +102,8 @@ async function initDb() {
       name       TEXT NOT NULL,
       area_acres DOUBLE PRECISION,
       notes      TEXT NOT NULL DEFAULT '',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      deleted_at TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS picking_entries (
@@ -114,7 +116,9 @@ async function initDb() {
       rate_per_kg  DOUBLE PRECISION NOT NULL CHECK(rate_per_kg >= 0),
       amount       DOUBLE PRECISION NOT NULL CHECK(amount >= 0),
       notes        TEXT NOT NULL DEFAULT '',
-      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      client_tx_id TEXT UNIQUE,
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      deleted_at   TIMESTAMPTZ DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS payments (
@@ -125,19 +129,32 @@ async function initDb() {
       amount       DOUBLE PRECISION NOT NULL CHECK(amount > 0),
       method       TEXT NOT NULL DEFAULT 'Cash',
       notes        TEXT NOT NULL DEFAULT '',
-      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      client_tx_id TEXT UNIQUE,
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      deleted_at   TIMESTAMPTZ DEFAULT NULL
     );
 
-    CREATE INDEX IF NOT EXISTS idx_farmers_phone ON farmers(phone);
-    CREATE INDEX IF NOT EXISTS idx_pick_date     ON picking_entries(entry_date);
-    CREATE INDEX IF NOT EXISTS idx_pick_labourer ON picking_entries(labourer_id);
-    CREATE INDEX IF NOT EXISTS idx_pick_field    ON picking_entries(field_id);
-    CREATE INDEX IF NOT EXISTS idx_pick_fid      ON picking_entries(farmer_id);
-    CREATE INDEX IF NOT EXISTS idx_pay_date      ON payments(payment_date);
-    CREATE INDEX IF NOT EXISTS idx_pay_labourer  ON payments(labourer_id);
-    CREATE INDEX IF NOT EXISTS idx_pay_fid       ON payments(farmer_id);
-    CREATE INDEX IF NOT EXISTS idx_lab_fid       ON labourers(farmer_id);
-    CREATE INDEX IF NOT EXISTS idx_field_fid     ON fields(farmer_id);
+    -- Add hardening columns safely to existing tables if upgrading
+    ALTER TABLE labourers       ADD COLUMN IF NOT EXISTS deleted_at   TIMESTAMPTZ DEFAULT NULL;
+    ALTER TABLE fields          ADD COLUMN IF NOT EXISTS deleted_at   TIMESTAMPTZ DEFAULT NULL;
+    ALTER TABLE picking_entries ADD COLUMN IF NOT EXISTS deleted_at   TIMESTAMPTZ DEFAULT NULL;
+    ALTER TABLE picking_entries ADD COLUMN IF NOT EXISTS client_tx_id TEXT UNIQUE;
+    ALTER TABLE payments        ADD COLUMN IF NOT EXISTS deleted_at   TIMESTAMPTZ DEFAULT NULL;
+    ALTER TABLE payments        ADD COLUMN IF NOT EXISTS client_tx_id TEXT UNIQUE;
+
+    -- Composite & tenant indexes for 1,000+ concurrent users
+    CREATE INDEX IF NOT EXISTS idx_farmers_phone    ON farmers(phone);
+    CREATE INDEX IF NOT EXISTS idx_pick_fid_date    ON picking_entries(farmer_id, entry_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_pay_fid_date     ON payments(farmer_id, payment_date DESC);
+    CREATE INDEX IF NOT EXISTS idx_pick_date        ON picking_entries(entry_date);
+    CREATE INDEX IF NOT EXISTS idx_pick_labourer    ON picking_entries(labourer_id);
+    CREATE INDEX IF NOT EXISTS idx_pick_field       ON picking_entries(field_id);
+    CREATE INDEX IF NOT EXISTS idx_pick_fid         ON picking_entries(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_pay_date         ON payments(payment_date);
+    CREATE INDEX IF NOT EXISTS idx_pay_labourer     ON payments(labourer_id);
+    CREATE INDEX IF NOT EXISTS idx_pay_fid          ON payments(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_lab_fid          ON labourers(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_field_fid        ON fields(farmer_id);
   `);
 
   return _pool;
@@ -194,7 +211,11 @@ async function getRate(db, farmerId = 1) {
 }
 
 async function requireLabourer(db, id, farmerId = 1) {
-  const row = await get(db, "SELECT id, name FROM labourers WHERE id = ? AND farmer_id = ?", [id, farmerId]);
+  const row = await get(
+    db,
+    "SELECT id, name FROM labourers WHERE id = ? AND farmer_id = ? AND deleted_at IS NULL",
+    [id, farmerId]
+  );
   if (!row) {
     const e = new Error("Labourer not found");
     e.status = 404;
@@ -204,7 +225,11 @@ async function requireLabourer(db, id, farmerId = 1) {
 }
 
 async function requireField(db, id, farmerId = 1) {
-  const row = await get(db, "SELECT id, name FROM fields WHERE id = ? AND farmer_id = ?", [id, farmerId]);
+  const row = await get(
+    db,
+    "SELECT id, name FROM fields WHERE id = ? AND farmer_id = ? AND deleted_at IS NULL",
+    [id, farmerId]
+  );
   if (!row) {
     const e = new Error("Field not found");
     e.status = 404;

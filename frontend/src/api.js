@@ -572,8 +572,22 @@ export const api = {
     const q = qs.toString();
     return getWithCache(`/entries${q ? `?${q}` : ""}`);
   },
-  createEntry: (data) => mutateWithOfflineQueue("POST", "/entries", data),
-  createBulkEntries: (data) => mutateWithOfflineQueue("POST", "/entries/bulk", data),
+  createEntry: (data) =>
+    mutateWithOfflineQueue("POST", "/entries", {
+      ...data,
+      client_tx_id: data.client_tx_id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random()}`),
+    }),
+  createBulkEntries: (data) => {
+    const batchId = data.client_tx_id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random()}`);
+    return mutateWithOfflineQueue("POST", "/entries/bulk", {
+      ...data,
+      client_tx_id: batchId,
+      items: (data.items || []).map((it, idx) => ({
+        ...it,
+        client_tx_id: it.client_tx_id || `${batchId}_${idx}`,
+      })),
+    });
+  },
   updateEntry: (id, data) => mutateWithOfflineQueue("PUT", `/entries/${id}`, data),
   deleteEntry: (id) => mutateWithOfflineQueue("DELETE", `/entries/${id}`),
 
@@ -585,7 +599,11 @@ export const api = {
     const q = qs.toString();
     return getWithCache(`/payments${q ? `?${q}` : ""}`);
   },
-  createPayment: (data) => mutateWithOfflineQueue("POST", "/payments", data),
+  createPayment: (data) =>
+    mutateWithOfflineQueue("POST", "/payments", {
+      ...data,
+      client_tx_id: data.client_tx_id || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}_${Math.random()}`),
+    }),
   deletePayment: (id) => mutateWithOfflineQueue("DELETE", `/payments/${id}`),
 
   getReports: (period, refDate) =>

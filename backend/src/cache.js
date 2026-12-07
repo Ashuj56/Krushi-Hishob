@@ -25,12 +25,15 @@ function getCache(farmerId, key) {
 }
 
 function setCache(farmerId, key, value, ttlMs = DEFAULT_TTL_MS) {
-  if (store.size >= MAX_ENTRIES) {
+  const fullKey = makeKey(farmerId, key);
+  if (store.has(fullKey)) store.delete(fullKey);
+  while (store.size >= MAX_ENTRIES) {
     // Evict oldest entry (Map preserves insertion order)
     const firstKey = store.keys().next().value;
-    if (firstKey !== undefined) store.delete(firstKey);
+    if (firstKey === undefined) break;
+    store.delete(firstKey);
   }
-  store.set(makeKey(farmerId, key), {
+  store.set(fullKey, {
     value,
     expiresAt: Date.now() + ttlMs,
   });

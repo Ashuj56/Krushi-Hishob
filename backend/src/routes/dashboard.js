@@ -21,15 +21,15 @@ router.get("/", async (req, res, next) => {
     const totals = await get(db, `
       SELECT COALESCE(SUM(weight_kg),0) AS total_kg,
              COALESCE(SUM(amount),0)    AS total_earnings
-      FROM picking_entries WHERE farmer_id = ?
+      FROM picking_entries WHERE farmer_id = ? AND deleted_at IS NULL
     `, [fid]);
 
-    const paid = await get(db, "SELECT COALESCE(SUM(amount),0) AS total_paid FROM payments WHERE farmer_id = ?", [fid]);
-    const todayRow = await get(db, "SELECT COALESCE(SUM(weight_kg),0) AS today_kg, COALESCE(SUM(amount),0) AS today_earnings FROM picking_entries WHERE entry_date=? AND farmer_id = ?", [today, fid]);
+    const paid = await get(db, "SELECT COALESCE(SUM(amount),0) AS total_paid FROM payments WHERE farmer_id = ? AND deleted_at IS NULL", [fid]);
+    const todayRow = await get(db, "SELECT COALESCE(SUM(weight_kg),0) AS today_kg, COALESCE(SUM(amount),0) AS today_earnings FROM picking_entries WHERE entry_date=? AND farmer_id = ? AND deleted_at IS NULL", [today, fid]);
     const counts = await get(db, `
       SELECT
-        (SELECT COUNT(*) FROM labourers WHERE is_active=1 AND farmer_id = ?) AS active_labourers,
-        (SELECT COUNT(*) FROM fields WHERE farmer_id = ?) AS total_fields
+        (SELECT COUNT(*) FROM labourers WHERE is_active=1 AND farmer_id = ? AND deleted_at IS NULL) AS active_labourers,
+        (SELECT COUNT(*) FROM fields WHERE farmer_id = ? AND deleted_at IS NULL) AS total_fields
     `, [fid, fid]);
 
     const recentEntries = await all(db, `
@@ -37,9 +37,9 @@ router.get("/", async (req, res, next) => {
              pe.weight_kg, pe.rate_per_kg, pe.amount, pe.notes,
              l.name AS labourer_name, f.name AS field_name
       FROM picking_entries pe
-      JOIN labourers l ON l.id = pe.labourer_id
-      JOIN fields    f ON f.id = pe.field_id
-      WHERE pe.farmer_id = ? AND pe.entry_date = ?
+      JOIN labourers l ON l.id = pe.labourer_id AND l.deleted_at IS NULL
+      JOIN fields    f ON f.id = pe.field_id    AND f.deleted_at IS NULL
+      WHERE pe.farmer_id = ? AND pe.entry_date = ? AND pe.deleted_at IS NULL
       ORDER BY pe.id DESC LIMIT 50
     `, [fid, today]);
 
@@ -47,8 +47,8 @@ router.get("/", async (req, res, next) => {
       SELECT p.id, p.payment_date, p.labourer_id, p.amount, p.method, p.notes,
              l.name AS labourer_name
       FROM payments p
-      JOIN labourers l ON l.id = p.labourer_id
-      WHERE p.farmer_id = ?
+      JOIN labourers l ON l.id = p.labourer_id AND l.deleted_at IS NULL
+      WHERE p.farmer_id = ? AND p.deleted_at IS NULL
       ORDER BY p.payment_date DESC, p.id DESC LIMIT 5
     `, [fid]);
 
@@ -57,8 +57,8 @@ router.get("/", async (req, res, next) => {
              COALESCE(SUM(pe.weight_kg),0) AS total_kg,
              COALESCE(SUM(pe.amount),0)    AS total_earnings
       FROM fields f
-      LEFT JOIN picking_entries pe ON pe.field_id = f.id AND pe.farmer_id = ?
-      WHERE f.farmer_id = ?
+      LEFT JOIN picking_entries pe ON pe.field_id = f.id AND pe.farmer_id = ? AND pe.deleted_at IS NULL
+      WHERE f.farmer_id = ? AND f.deleted_at IS NULL
       GROUP BY f.id, f.name, f.area_acres
       ORDER BY total_kg DESC, f.name ASC
     `, [fid, fid]);

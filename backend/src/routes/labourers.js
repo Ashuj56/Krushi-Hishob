@@ -27,7 +27,9 @@ router.get("/", async (req, res, next) => {
     }
 
     const db = await getDb();
-    const where = inactive ? "WHERE l.farmer_id = ?" : "WHERE l.is_active = 1 AND l.farmer_id = ?";
+    const where = inactive
+      ? "WHERE l.farmer_id = ? AND l.deleted_at IS NULL"
+      : "WHERE l.is_active = 1 AND l.farmer_id = ? AND l.deleted_at IS NULL";
 
     const sql = `
       SELECT l.id, l.name, l.phone, l.notes, l.is_active, l.created_at,
@@ -37,11 +39,11 @@ router.get("/", async (req, res, next) => {
       FROM labourers l
       LEFT JOIN (
         SELECT labourer_id, SUM(weight_kg) AS total_kg, SUM(amount) AS total_earnings
-        FROM picking_entries WHERE farmer_id = ? GROUP BY labourer_id
+        FROM picking_entries WHERE farmer_id = ? AND deleted_at IS NULL GROUP BY labourer_id
       ) pe ON pe.labourer_id = l.id
       LEFT JOIN (
         SELECT labourer_id, SUM(amount) AS total_paid
-        FROM payments WHERE farmer_id = ? GROUP BY labourer_id
+        FROM payments WHERE farmer_id = ? AND deleted_at IS NULL GROUP BY labourer_id
       ) p ON p.labourer_id = l.id
       ${where}
       ORDER BY l.is_active DESC, l.name ASC
@@ -62,12 +64,10 @@ router.post("/", async (req, res, next) => {
 
     const db = await getDb();
     const fid = getFarmerId(req);
-    const { lastInsertRowid } = await run(db,
-      "INSERT INTO labourers (farmer_id, name, phone, notes) VALUES (?, ?, ?, ?)",
+    const { row } = await run(db,
+      "INSERT INTO labourers (farmer_id, name, phone, notes) VALUES (?, ?, ?, ?) RETURNING *",
       [fid, name, (req.body.phone || "").trim(), (req.body.notes || "").trim()]
     );
-
-    const row = await get(db, "SELECT * FROM labourers WHERE id = ? AND farmer_id = ?", [lastInsertRowid, fid]);
     invalidateFarmer(fid);
     res.status(201).json(fmt({
       ...row,
@@ -83,7 +83,7 @@ router.put("/:id", async (req, res, next) => {
     const db  = await getDb();
     const fid = getFarmerId(req);
     const id  = Number(req.params.id);
-    const ex  = await get(db, "SELECT * FROM labourers WHERE id=? AND farmer_id = ?", [id, fid]);
+    const ex  = await get(db, "SELECT * FROM labourers WHERE id=? AND farmer_id = ? AND deleted_at IS NULL", [id, fid]);
     if (!ex) return res.status(404).json({ detail: "Labourer not found" });
 
     const name = req.body.name != null ? req.body.name.trim() : ex.name;
@@ -92,10 +92,10 @@ router.put("/:id", async (req, res, next) => {
     const notes     = req.body.notes     != null ? req.body.notes.trim()      : ex.notes;
     const is_active = req.body.is_active != null ? (req.body.is_active ? 1 : 0) : ex.is_active;
 
-    await run(db, "UPDATE labourers SET name=?,phone=?,notes=?,is_active=? WHERE id=? AND farmer_id = ?",
+    await run(db, "UPDATE labourers SET name=?,phone=?,notes=?,is_active=? WHERE id=? AND farmer_id = ? AND deleted_at IS NULL",
         [name, phone, notes, is_active, id, fid]);
 
-    const row = await get(db, "SELECT * FROM labourers WHERE id = ? AND farmer_id = ?", [id, fid]);
+    const row = await get(db, "SELECT * FROM labourers WHERE id = ? AND farmer_id = ? AND deleted_at IS NULL", [id, fid]);
     invalidateFarmer(fid);
     res.json(fmt({
       ...row,
@@ -112,7 +112,7 @@ router.delete("/:id", async (req, res, next) => {
     const fid = getFarmerId(req);
     const id = Number(req.params.id);
     await requireLabourer(db, id, fid);
-    await run(db, "DELETE FROM labourers WHERE id=? AND farmer_id = ?", [id, fid]);
+    await run(db, "UPDATE labourers SET deleted_at = NOW() WHERE id=? AND farmer_id = ? AND deleted_at IS NULL", [id, fid]);
     invalidateFarmer(fid);
     res.json({ deleted: true, id });
   } catch (e) { next(e); }

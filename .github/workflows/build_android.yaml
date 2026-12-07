@@ -1,45 +1,66 @@
-name: Build KrushiHishob Android APK
+name: Build KrushiHishob OTA & APK
 
 on:
-  workflow_dispatch: # Lets you click "Run workflow" manually anytime
+  workflow_dispatch: # Manual trigger for full APK build
   push:
     branches: [ main ]
     paths:
       - 'frontend/**'
 
+permissions:
+  contents: write # Allows publishing dist.zip to GitHub Releases
+
 jobs:
-  build-apk:
+  publish-ota-bundle:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '24'
 
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
+      - name: Build & Zip Frontend Bundle
+        working-directory: ./frontend
+        run: |
+          npm install
+          npm run build
+          cd dist && zip -r ../dist.zip . && cd ..
+          VERSION=$(date +%Y%m%d%H%M%S)
+          echo "{\"version\": \"$VERSION\", \"url\": \"https://github.com{{ github.repository }}/releases/download/ota-latest/dist.zip\"}" > version.json
+
+      - name: Upload OTA Bundle to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ota-latest
+          name: Latest OTA Web Bundle
+          files: |
+            frontend/dist.zip
+            frontend/version.json
+
+  build-full-apk:
+    # Only builds full APK when triggered manually OR when native android/ files change
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.modified, 'frontend/android/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Install dependencies & build React web app
+      - name: Sync & Build Debug APK
         working-directory: ./frontend
         run: |
           npm install
           npm run build
           npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug
 
-      - name: Build Debug APK via Gradle
-        working-directory: ./frontend/android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK for Download
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: KrushiHishob-APK

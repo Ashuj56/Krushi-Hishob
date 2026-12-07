@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { CottonCropIcon, FarmWorkersIcon } from "./components/FarmNavIcons";
 import { api, syncOfflineQueue, getOfflineQueueCount, clearSwrCache } from "./api";
+import { initOtaUpdater } from "./otaUpdater";
 import { LANGUAGES, translations, formatINR } from "./i18n";
 import CottonLogo from "./components/CottonLogo";
 import LanguageSelectScreen from "./components/LanguageSelectScreen";
@@ -80,6 +81,11 @@ function AppFlow() {
   const [offlineQueueCount, setOfflineQueueCount] = useState(() => getOfflineQueueCount());
   const [justSynced, setJustSynced] = useState(false);
   const t = translations[lang || "en"] || translations.en;
+
+  // Run OTA live-update check once on app startup (native Capacitor only)
+  useEffect(() => {
+    initOtaUpdater();
+  }, []);
 
   const showToast = useCallback((message, isError = false) => {
     setToast({ message, isError });
