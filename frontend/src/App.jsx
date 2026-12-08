@@ -83,20 +83,19 @@ function AppFlow() {
   const t = translations[lang || "en"] || translations.en;
 
   // Run OTA live-update check once on app startup (native Capacitor only)
+  const showToast = useCallback((message, isError = false) => {
+    setToast({ message, isError });
+    setTimeout(() => setToast(null), 2800);
+  }, []);
+
   useEffect(() => {
     initOtaUpdater(() => {
       showToast("New update downloaded! Restart app to apply.");
     });
   }, [showToast]);
 
-  const showToast = useCallback((message, isError = false) => {
-    setToast({ message, isError });
-    setTimeout(() => setToast(null), 2800);
-  }, []);
-
   const refreshAll = useCallback(async () => {
     if (!farmer) return;
-
     // Stale-While-Revalidate: hydrate immediately from localStorage cache (0ms render)
     const snap = api.getCachedSnapshot(today);
     if (snap.dashboard) {
