@@ -892,9 +892,11 @@ button, input, select, textarea {
   background: rgba(16, 26, 18, 0.6);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
-  display: grid;
-  place-items: center;
-  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   z-index: 70;
   animation: fadeIn 0.15s ease;
 }
@@ -907,6 +909,9 @@ button, input, select, textarea {
 .modal-card {
   width: 100%;
   max-width: 440px;
+  max-height: 85vh;
+  overflow-y: auto;
+  margin: auto;
   background: var(--surface);
   border-radius: var(--radius-lg);
   padding: 24px;
@@ -2006,20 +2011,23 @@ button, input, select, textarea {
   flex-direction: column;
   justify-content: flex-end;
   align-items: center;
-  padding: 0;
+  overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top)) 0 0 0;
 }
 
 @media (min-width: 600px) {
   .picker-backdrop {
     justify-content: center;
-    padding: 16px;
+    padding: max(24px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   }
 }
 
 .picker-sheet {
   width: 100%;
   max-width: 480px;
-  max-height: 78vh;
+  max-height: 85vh;
+  overflow-y: auto;
+  margin-top: auto;
   background: var(--surface);
   border-radius: 24px 24px 0 0;
   padding: 18px 16px calc(20px + var(--safe-bottom)) 16px;
@@ -2033,6 +2041,7 @@ button, input, select, textarea {
   .picker-sheet {
     border-radius: 22px;
     padding: 20px;
+    margin: auto;
   }
 }
 

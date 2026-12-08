@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Check, Search, X } from "lucide-react";
 
 /**
@@ -59,8 +60,9 @@ export default function SelectModal({
         </button>
       )}
 
-      {open && (
-        <div className="modal-backdrop picker-backdrop" onClick={() => setOpen(false)}>
+      {open &&
+        createPortal(
+          <div className="modal-backdrop picker-backdrop" onClick={() => setOpen(false)}>
           <div
             className="picker-sheet"
             onClick={(e) => e.stopPropagation()}
@@ -140,8 +142,9 @@ export default function SelectModal({
               )}
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 }
