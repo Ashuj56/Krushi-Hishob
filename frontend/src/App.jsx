@@ -84,8 +84,10 @@ function AppFlow() {
 
   // Run OTA live-update check once on app startup (native Capacitor only)
   useEffect(() => {
-    initOtaUpdater();
-  }, []);
+    initOtaUpdater(() => {
+      showToast("New update downloaded! Restart app to apply.");
+    });
+  }, [showToast]);
 
   const showToast = useCallback((message, isError = false) => {
     setToast({ message, isError });

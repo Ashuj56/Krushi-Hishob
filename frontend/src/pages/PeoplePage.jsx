@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from "react";
 import { Plus, Pencil, Trash2, Check, X, Users, MapPin, Search, ChevronRight } from "lucide-react";
 import { api } from "../api";
+import { getOtaVersion } from "../otaUpdater";
 import { formatINR, formatKg } from "../i18n";
 import { localizeName } from "../transliterate";
 import WorkerDetailModal from "../components/WorkerDetailModal";
@@ -459,6 +460,19 @@ export default function PeoplePage({ labourers, fields, entries = [], t, lang, o
           onNotify={onNotify}
         />
       )}
+
+      <div
+        style={{
+          textAlign: "center",
+          fontSize: "0.75rem",
+          color: "var(--text-light)",
+          marginTop: 18,
+          marginBottom: 8,
+          fontWeight: 600,
+        }}
+      >
+        Version: {getOtaVersion()}
+      </div>
     </div>
   );
 }
