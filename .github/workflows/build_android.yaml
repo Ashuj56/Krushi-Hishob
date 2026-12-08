@@ -52,16 +52,23 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Sync & Build Debug APK
+      - name: Decode Release Keystore
+        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > frontend/android/app/release.jks
+
+      - name: Sync & Build Signed Release APK
         working-directory: ./frontend
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           npm install
           npm run build
           npx cap sync android
-          cd android && chmod +x gradlew && ./gradlew assembleDebug
+          cd android && chmod +x gradlew && ./gradlew assembleRelease
 
-      - name: Upload APK Artifact
+      - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KrushiHishob-APK
-          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          name: KrushiHishob-Release-APK
+          path: frontend/android/app/build/outputs/apk/release/app-release.apk
